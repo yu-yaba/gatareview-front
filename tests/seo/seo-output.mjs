@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
+import sharp from 'sharp';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -107,7 +108,7 @@ function inspect(html) {
     types: jsonLd.map(item => item['@type']),
   };
 }
-// Google only uses rel=canonical from <head>; Next 15 may stream metadata into <body>
+// Google only uses rel=canonical from <head>; Next may stream metadata into <body>
 // unless the UA is in htmlLimitedBots. For Googlebot, everything must be in <head>.
 function assertInHead(html, label) {
   const headEnd = html.indexOf('</head>');
@@ -194,6 +195,15 @@ try {
     assert.ok(!/\*\.json/i.test(line), 'wildcard .json rule removed');
     assert.ok(!/^Disallow:\s*\/(mypage|auth|lectures|faq)\b/i.test(line), `noindex pages must stay crawlable: ${line}`);
   }
+
+  // The lecture OG image must actually draw the logo (bottom right of the white card).
+  // An <img> the renderer rejects is dropped with only a warning, and the response stays 200.
+  const ogImage = await fetch(`${base}/lectures/3886/opengraph-image`);
+  assert.equal(ogImage.status, 200, 'lecture OG image');
+  // stats() reads the original input, so write the cropped area out first.
+  const logoArea = await sharp(Buffer.from(await ogImage.arrayBuffer()))
+    .extract({ left: 720, top: 420, width: 380, height: 160 }).removeAlpha().png().toBuffer();
+  assert.ok((await sharp(logoArea).stats()).channels[0].min < 128, 'lecture OG image must contain the logo');
 
   // sitemap.xml: a cold cache plus a failing API is an error (Google retries), not an empty sitemap.
   const failed = await get('/sitemap.xml');

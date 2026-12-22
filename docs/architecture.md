@@ -4,9 +4,9 @@
 GataReview のフロントエンドは、講義検索、講義詳細閲覧、レビュー投稿、マイページ、管理者向けレビュー閲覧制限設定を提供する Next.js アプリケーションである。バックエンド Rails API と連携し、Google OAuth によるログイン状態を NextAuth で管理する。
 
 ## 技術スタック
-- Framework: Next.js 13 App Router
+- Framework: Next.js 16 App Router
 - Language: TypeScript
-- UI: React 18, Tailwind CSS
+- UI: React 19, Tailwind CSS
 - Auth: NextAuth Google Provider
 - HTTP client: `axios`, `fetch`
 - PWA: `next-pwa`

@@ -1,0 +1,7 @@
+# Next.js 15 の既定値と同じ対象。Next.js 16 の既定（Safari 16.4 以降など）に任せると、
+# iOS 16.3 以前で解釈できない構文（static ブロック）が残る。GA では該当の利用者が少数いる（2026年12月）。
+chrome 64
+edge 79
+firefox 67
+opera 51
+safari 12

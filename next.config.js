@@ -158,7 +158,15 @@ const nextConfig = {
   // X-Powered-By: Next.js を返さない（使用フレームワークを外部に知らせる必要がないため）
   poweredByHeader: false,
 
-  // Next.js 15 は metadata（title・canonical・robots）を後から送るため、Googlebot には
+  // next dev が AGENTS.md に指示文を自動で書き足すのを止める（内容はこのリポジトリで管理する）。
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+
+  // Next.js 16 の開発サーバーは localhost 以外からの開発用リソースの取得を拒否し、画面が操作できなくなる。
+  // スマホの実機で確認するときは、開発機の LAN の IP も一時的に加える。本番には影響しない。
+  allowedDevOrigins: ['127.0.0.1'],
+
+  // Next.js は metadata（title・canonical・robots）を後から送るため、Googlebot には
   // <body> 側に出ることがある。Google は <head> 以外の canonical を使わないので、
   // Googlebot にも <head> に出す（ブロッキング描画）。残りは Next.js の既定の一覧
   // （next/dist/shared/lib/router/utils/html-bots.js の HTML_LIMITED_BOT_UA_RE）と同じ。
@@ -232,6 +240,8 @@ const nextConfig = {
         : []),
     ],
     formats: ['image/webp', 'image/avif'],
+    // Next.js 16 はローカルIPからの画像取得を既定で拒否する。開発環境の localhost の画像だけ従来どおり許可する。
+    dangerouslyAllowLocalIP: process.env.NODE_ENV !== 'production',
   },
 };
 

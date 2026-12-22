@@ -28,8 +28,8 @@ UI、検索、レビュー投稿導線、Google ログイン、PWA、SEO を担�
 
 | 領域 | 技術 |
 | --- | --- |
-| Framework | Next.js 15.5.27 |
-| UI | React 19, Tailwind CSS 3 |
+| Framework | Next.js 16.5.3 |
+| UI | React 19, Tailwind CSS 4 |
 | Language | TypeScript |
 | Auth | NextAuth |
 | Data Fetching | `fetch`, `axios` |
