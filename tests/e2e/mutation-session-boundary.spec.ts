@@ -167,7 +167,8 @@ test('変更通知前にCookieがBへ切り替わってもAのフォームをB�
   await expect(page.locator('#content')).toHaveValue(comment)
   await releaseCaptcha(page)
 
-  await expect(page.getByText('アカウントが変更されました。内容を確認して再度お試しください。', { exact: true })).toBeVisible()
+  // Next.js 16 の開発用エラー表示も同じ文言を持つため、画面の通知に絞る。
+  await expect(page.locator('.Toastify').getByText('アカウントが変更されました。内容を確認して再度お試しください。', { exact: true })).toBeVisible()
   await expectNoSubmission(page, posts)
   await expect(page.locator('#content')).toHaveValue(comment)
 })

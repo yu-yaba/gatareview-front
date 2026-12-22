@@ -40,7 +40,7 @@ export default defineConfig({
             stderr: "pipe" as const,
           },
           {
-            command: `npx next dev -H 127.0.0.1 -p ${localServerPort}`,
+            command: `npx next dev --webpack -H 127.0.0.1 -p ${localServerPort}`,
             url: baseURL,
             reuseExistingServer: false,
             stdout: "pipe",

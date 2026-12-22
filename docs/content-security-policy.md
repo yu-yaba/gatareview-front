@@ -14,7 +14,7 @@
 
 ## 制約と性能
 
-Next.js 15のストリーミングは動的なインラインscriptを使う。既存の静的描画・公開情報キャッシュを維持するため、この構成ではscript-srcのunsafe-inlineを許可している。任意のインラインscriptを全面的に防ぐ厳格なnonce方式ではなく、これだけでXSSを防ぎ切れるとは判断しない。入力のエスケープ、認可、秘密情報を画面へ出さない実装を引き続き維持する。
+Next.jsのストリーミングは動的なインラインscriptを使う。既存の静的描画・公開情報キャッシュを維持するため、この構成ではscript-srcのunsafe-inlineを許可している。任意のインラインscriptを全面的に防ぐ厳格なnonce方式ではなく、これだけでXSSを防ぎ切れるとは判断しない。入力のエスケープ、認可、秘密情報を画面へ出さない実装を引き続き維持する。
 
 nonce生成用のMiddlewareは追加しない。公開情報の300秒キャッシュと、レビューを待たずに授業概要を表示する処理を維持する。外部の有料CSP収集サービスは使わない。許可先を追加するときは用途と配信元を確認し、広いhttps:や*を追加しない。
 
@@ -26,6 +26,6 @@ nonce生成用のMiddlewareは追加しない。公開情報の300秒キャッ�
 
 CSPのブラウザ試験ではダミー環境を使い、不許可のスクリプト・接続・イベント属性・evalを拒否し、必要な初期化と通信を維持することを確認する。本番反映後は主要画面、Googleログイン画面、reCAPTCHA読み込み、計測、SWの登録、CSP違反を確認する。
 
-仕様: [Next.js 15のCSP](https://nextjs.org/docs/15/app/guides/content-security-policy)、[Google reCAPTCHAのCSP](https://developers.google.com/recaptcha/docs/faq#im_using_content-security-policy_csp_on_my_website_how_can_i_configure_it_to_work_with_recaptcha)。
+仕様: [Next.jsのCSP](https://nextjs.org/docs/app/guides/content-security-policy)、[Google reCAPTCHAのCSP](https://developers.google.com/recaptcha/docs/faq#im_using_content-security-policy_csp_on_my_website_how_can_i_configure_it_to_work_with_recaptcha)。
 
 Cloudflare: [CSPの必要な許可先](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/content-security-policies/)、[計測の配信元と送信先](https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/)。実際の本番で配信元と同一サイトの送信先を照合している。

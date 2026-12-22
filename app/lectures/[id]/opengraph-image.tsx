@@ -93,7 +93,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
                 {lecture.avg_rating?.toFixed(1) || 'N/A'}
               </div>
             </div>
-            <img src={logoData.buffer as any} width="350" alt="ガタレビュ！" />
+            <img src={logoData.buffer as any} width={350} alt="ガタレビュ！" />
           </div>
         </div>
       </div>

@@ -21,7 +21,7 @@ function createContentSecurityPolicy({ production = true, apiBaseUrl = '', sentr
 
   const directives = {
     'default-src': ["'self'"],
-    // Next.js 15 streams inline hydration scripts. Nonces would require dynamic
+    // Next.js streams inline hydration scripts. Nonces would require dynamic
     // rendering for cached pages; keep this limitation explicit in the docs.
     'script-src': ["'self'", "'unsafe-inline'", ...(!production ? ["'unsafe-eval'"] : []),
       'https://www.googletagmanager.com', 'https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/',
