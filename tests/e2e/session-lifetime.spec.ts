@@ -180,8 +180,15 @@ test('ログイン中に定期的なセッション再取得をしない（編�
 
   await page.goto('/lectures/3886')
   await expect(page.getByText(user.name, { exact: true })).toBeVisible({ timeout: firstLoadTimeout })
+  // Next devのStrict Modeは初回のセッション取得を2回行い、名前が出た後にも/auth/meが続くことがある。
+  // 初回表示の呼び出しが1秒間増えなくなってから計測を始める。
+  let meBefore = -1
+  await expect.poll(async () => {
+    const previous = meBefore
+    meBefore = (await backendRequests(page, '/api/v1/auth/me')).length
+    return meBefore > 0 && meBefore === previous
+  }, { intervals: [1000], timeout: firstLoadTimeout }).toBe(true)
   const before = sessionRequests
-  const meBefore = (await backendRequests(page, '/api/v1/auth/me')).length
   await page.clock.fastForward('10:00')
   await page.waitForTimeout(1000)
 
