@@ -233,6 +233,8 @@ const ReviewPage = () => {
         handleAjaxError("ログインが必要です");
       } else if (status === 403) {
         handleAjaxError("権限がありません");
+      } else if (status === 429) {
+        handleAjaxError(errorData?.error || "リクエストが多すぎます。しばらく待ってから再試行してください");
       } else {
         handleAjaxError("レビューの登録に失敗しました");
       }
@@ -322,10 +324,10 @@ const ReviewPage = () => {
         {/* レビューフォームカード */}
         <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border border-green-100/50 hover:shadow-2xl transition-all duration-300 p-6 md:p-8">
           <form onSubmit={handleSubmit} className="space-y-8">
-            {/* 評価セクション */}
+            {/* 評価セクション。label で囲むと、余白のクリックが先頭の「1つ星」ボタンに届いて評価が変わるため group にする */}
             <div>
-              <label className="block">
-                <p className="font-bold mb-4 text-gray-800 text-lg">
+              <div role="group" aria-labelledby="rating-label">
+                <p id="rating-label" className="font-bold mb-4 text-gray-800 text-lg">
                   総合評価
                   <span className="ml-3 text-sm font-normal text-red-500 bg-red-100 px-3 py-1 rounded-full">
                     必須
@@ -351,7 +353,7 @@ const ReviewPage = () => {
                     <span className="text-lg text-gray-600 ml-1">/ 5</span>
                   </div>
                 </div>
-              </label>
+              </div>
             </div>
 
             {/* select要素を動的生成 */}

@@ -17,6 +17,7 @@ import AffiliateSlot from '../../_components/AffiliateSlot';
 import { ANONYMOUS_REVIEW_VIEWER, getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
 import { toPublicReview } from '@/app/_helpers/publicReview';
 import { formatReviewText } from '@/app/_helpers/reviewContent';
+import { formatReviewPeriod } from '@/app/_helpers/reviewYears';
 
 interface LectureDetailClientProps {
   initialViewerKey: string;
@@ -154,9 +155,7 @@ const LectureDetailClient = ({
                     {(review.period_year || review.period_term) && (
                       <div className="flex items-center text-sm text-gray-500">
                         <FaCalendar className="mr-1" />
-                        {review.period_year && `${review.period_year}年`}
-                        {review.period_year && review.period_term && ' '}
-                        {review.period_term}
+                        {formatReviewPeriod(review.period_year, review.period_term)}
                       </div>
                     )}
                   </div>

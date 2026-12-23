@@ -138,11 +138,12 @@ export default function PWAInstall() {
   if (!isVisible || (!showInstallPrompt && !isIOS)) return null;
 
   // 外側の枠は画面の横幅いっぱいに広がるので、クリックは中央のカードだけで受け取る。
+  // モーダル（z-40 以上）のボタンを隠さないよう、それより奥（z-30）に出す。
   return (
     <>
       {/* Android/Chrome用のインストールプロンプト */}
       {showInstallPrompt && deferredPrompt && (
-        <div className="pointer-events-none fixed bottom-6 left-4 right-4 z-50 animate-slide-up">
+        <div className="pointer-events-none fixed bottom-6 left-4 right-4 z-30 animate-slide-up">
           <div className="pointer-events-auto bg-white/90 backdrop-blur-md border border-gray-200 rounded-2xl shadow-xl p-5 mx-auto max-w-sm">
             <div className="relative">
               {/* ヘッダー */}
@@ -206,7 +207,7 @@ export default function PWAInstall() {
 
       {/* iOS Safari用の手動インストール指示 */}
       {isIOS && (
-        <div className="pointer-events-none fixed bottom-6 left-4 right-4 z-50 animate-slide-up">
+        <div className="pointer-events-none fixed bottom-6 left-4 right-4 z-30 animate-slide-up">
           <div className="pointer-events-auto bg-white/90 backdrop-blur-md border border-gray-200 rounded-2xl shadow-xl p-5 mx-auto max-w-sm">
             <div className="relative">
               {/* ヘッダー */}

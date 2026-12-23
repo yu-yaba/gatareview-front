@@ -106,6 +106,10 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
   });
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialized, setIsInitialized] = useState(initialData !== null);
+  // 取得に失敗した検索のページ番号。前の検索の結果を新しい条件の結果に見せないよう、一覧の代わりにエラーを出す
+  const [failedPage, setFailedPage] = useState<number | null>(null);
+  // この画面が反映済みのURLの条件。リンクでの移動（条件なしの /lectures など）と区別する
+  const appliedQuery = useRef(searchParams.toString());
   const reviewYearOptions = useMemo(() => getReviewYearOptions(), []);
 
   // URLパラメータを更新する関数
@@ -124,6 +128,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
     const search = current.toString();
     const query = search ? `?${search}` : '';
     const nextURL = `${pathname}${query}`;
+    appliedQuery.current = search;
     if (nextURL !== window.location.pathname + window.location.search) {
       window.history.pushState(null, '', nextURL);
     }
@@ -181,6 +186,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
     pendingRequest.current = controller;
     try {
       setIsLoading(true);
+      setFailedPage(null);
 
       const params = new URLSearchParams();
       params.append('page', page.toString());
@@ -222,7 +228,9 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
       setPaginationInfo(data.pagination);
       setCurrentPage(page);
     } catch (error) {
-      if (!controller.signal.aborted) handleAjaxError("授業の取得に失敗しました");
+      if (controller.signal.aborted) return;
+      setFailedPage(page);
+      handleAjaxError("授業の取得に失敗しました");
     } finally {
       if (pendingRequest.current === controller) setIsLoading(false);
     }
@@ -313,32 +321,48 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
 
   useEffect(() => () => pendingRequest.current?.abort(), []);
 
+  // URLの条件を入力欄と確定済みの条件へ反映し、取得に使う条件を返す
+  const applyURLConditions = useCallback((params: URLSearchParams) => {
+    appliedQuery.current = params.toString();
+    const value = (key: string) => params.get(key) || '';
+    const state = {
+      searchWord: value('search'), selectedFaculty: value('faculty'), sortType: value('sort') || 'newest',
+      periodYear: value('period_year'), periodTerm: value('period_term'), textbook: value('textbook'),
+      attendance: value('attendance'), gradingType: value('grading_type'),
+      contentDifficulty: value('content_difficulty'), contentQuality: value('content_quality'),
+    };
+    setTempSearchWord(state.searchWord); setConfirmedSearchWord(state.searchWord);
+    setTempSelectedFaculty(state.selectedFaculty); setConfirmedSelectedFaculty(state.selectedFaculty);
+    setTempSortType(state.sortType); setConfirmedSortType(state.sortType);
+    setTempPeriodYear(state.periodYear); setConfirmedPeriodYear(state.periodYear);
+    setTempPeriodTerm(state.periodTerm); setConfirmedPeriodTerm(state.periodTerm);
+    setTempTextbook(state.textbook); setConfirmedTextbook(state.textbook);
+    setTempAttendance(state.attendance); setConfirmedAttendance(state.attendance);
+    setTempGradingType(state.gradingType); setConfirmedGradingType(state.gradingType);
+    setTempContentDifficulty(state.contentDifficulty); setConfirmedContentDifficulty(state.contentDifficulty);
+    setTempContentQuality(state.contentQuality); setConfirmedContentQuality(state.contentQuality);
+    setShowDetailedSearch(value('detailed') === 'true');
+    return state;
+  }, []);
+
   useEffect(() => {
     const restoreHistory = () => {
       const params = new URLSearchParams(window.location.search);
-      const value = (key: string) => params.get(key) || '';
-      const state = {
-        searchWord: value('search'), selectedFaculty: value('faculty'), sortType: value('sort') || 'newest',
-        periodYear: value('period_year'), periodTerm: value('period_term'), textbook: value('textbook'),
-        attendance: value('attendance'), gradingType: value('grading_type'),
-        contentDifficulty: value('content_difficulty'), contentQuality: value('content_quality'),
-      };
-      setTempSearchWord(state.searchWord); setConfirmedSearchWord(state.searchWord);
-      setTempSelectedFaculty(state.selectedFaculty); setConfirmedSelectedFaculty(state.selectedFaculty);
-      setTempSortType(state.sortType); setConfirmedSortType(state.sortType);
-      setTempPeriodYear(state.periodYear); setConfirmedPeriodYear(state.periodYear);
-      setTempPeriodTerm(state.periodTerm); setConfirmedPeriodTerm(state.periodTerm);
-      setTempTextbook(state.textbook); setConfirmedTextbook(state.textbook);
-      setTempAttendance(state.attendance); setConfirmedAttendance(state.attendance);
-      setTempGradingType(state.gradingType); setConfirmedGradingType(state.gradingType);
-      setTempContentDifficulty(state.contentDifficulty); setConfirmedContentDifficulty(state.contentDifficulty);
-      setTempContentQuality(state.contentQuality); setConfirmedContentQuality(state.contentQuality);
-      setShowDetailedSearch(value('detailed') === 'true');
-      fetchLectures(readPageNumber(params.get('page')), state);
+      fetchLectures(readPageNumber(params.get('page')), applyURLConditions(params));
     };
     window.addEventListener('popstate', restoreHistory);
     return () => window.removeEventListener('popstate', restoreHistory);
-  }, [fetchLectures]);
+  }, [fetchLectures, applyURLConditions]);
+
+  // 検索後のURLは pushState で書き換えるため、ヘッダーの「レビューする」などで最初に開いたURLへ
+  // 戻っても、この画面は作り直されない。自分で変えていないURLになったら、その条件の一覧を表示する。
+  useEffect(() => {
+    const query = searchParams.toString();
+    // 連続した移動の途中の値や、反映済みの条件（自分の検索・戻る進む）では何もしない
+    if (query === appliedQuery.current || query !== new URLSearchParams(window.location.search).toString()) return;
+    const params = new URLSearchParams(query);
+    fetchLectures(readPageNumber(params.get('page')), applyURLConditions(params));
+  }, [searchParams, fetchLectures, applyURLConditions]);
 
   // 検索ワード変更時のハンドラー（一時的な状態のみ更新）
   const handleSearchWordChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -946,22 +970,41 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
             <div className="mb-6 scroll-mt-4 focus:outline-hidden" ref={resultsTop} tabIndex={-1}>
               <div className="flex justify-center">
                 <div className="bg-white/80 backdrop-blur-xs rounded-2xl px-6 py-3 shadow-lg border border-green-100/50" role="status" aria-live="polite">
-                  <p className="text-sm lg:text-base font-medium text-gray-700">
-                    <span className="font-bold text-green-600 text-lg">{paginationInfo.total_count}</span>
-                    <span className="ml-1">件の授業が見つかりました</span>
-                    {paginationInfo.total_pages > 1 && !isPastLastPage && (
-                      <span className="ml-2 text-gray-500">
-                        （{paginationInfo.current_page} / {paginationInfo.total_pages} ページ）
-                      </span>
-                    )}
-                  </p>
+                  {failedPage !== null ? (
+                    <p className="text-sm lg:text-base font-medium text-gray-700">検索結果を表示できません</p>
+                  ) : (
+                    <p className="text-sm lg:text-base font-medium text-gray-700">
+                      <span className="font-bold text-green-600 text-lg">{paginationInfo.total_count}</span>
+                      <span className="ml-1">件の授業が見つかりました</span>
+                      {paginationInfo.total_pages > 1 && !isPastLastPage && (
+                        <span className="ml-2 text-gray-500">
+                          （{paginationInfo.current_page} / {paginationInfo.total_pages} ページ）
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
 
             {/* 講義リスト */}
             <div className="w-full px-4 sm:px-6 lg:px-8">
-              {fetchedLectures.length > 0 ? (
+              {failedPage !== null ? (
+                <div className="text-center py-16">
+                  <div className="mb-4">
+                    <FaSearch className="mx-auto text-5xl text-gray-300" />
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-500 mb-2">授業を取得できませんでした</h3>
+                  <p className="text-gray-400 mb-6">通信状態を確認して、もう一度お試しください</p>
+                  <button
+                    type="button"
+                    onClick={() => fetchLectures(failedPage)}
+                    className="px-6 py-3 text-sm font-bold text-white bg-linear-to-r from-[#1DBE67] to-[#15A85A] border border-[#1DBE67] rounded-xl transition-all duration-200 shadow-xs hover:shadow-md"
+                  >
+                    再試行
+                  </button>
+                </div>
+              ) : fetchedLectures.length > 0 ? (
                 <>
                   <div className="space-y-0">
                     {lectureElements}

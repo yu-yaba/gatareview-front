@@ -9,6 +9,7 @@ import StarRating from '@/app/_components/StarRating'
 import { mypageApi } from '../../_helpers/api'
 import { useUrlPage } from '../../_hooks/useUrlPage'
 import { previewReviewText } from '../../_helpers/reviewContent'
+import { formatReviewPeriod } from '../../_helpers/reviewYears'
 import { useCancelOnNavigation } from '../../_hooks/useCancelOnNavigation'
 import {
   FaArrowLeft,
@@ -73,6 +74,7 @@ function MyReviewsPage() {
     pendingRequest.current?.abort()
     const controller = new AbortController()
     pendingRequest.current = controller
+    let movingToLastPage = false
     try {
       setLoading(true)
       setError(null)
@@ -84,6 +86,15 @@ function MyReviewsPage() {
       if (!validateReviewsResponse(response.data)) {
         console.error('無効なレスポンス構造')
         throw new Error('INVALID_RESPONSE_STRUCTURE')
+      }
+
+      // 削除で件数が減ったり、URLで後ろのページを開いたりして範囲外になったら、最後のページを開き直す
+      const { total_pages: totalPages, total_count: totalCount } = response.data.pagination
+      const lastPage = Math.max(1, totalPages)
+      if (response.data.reviews.length === 0 && totalCount > 0 && page > lastPage) {
+        movingToLastPage = true
+        setCurrentPage(lastPage, { replace: true })
+        return
       }
 
       setReviewsData(response.data)
@@ -133,9 +144,9 @@ function MyReviewsPage() {
         }
       }
     } finally {
-      if (pendingRequest.current === controller && !controller.signal.aborted) setLoading(false)
+      if (pendingRequest.current === controller && !controller.signal.aborted && !movingToLastPage) setLoading(false)
     }
-  }, [validateReviewsResponse])
+  }, [validateReviewsResponse, setCurrentPage])
 
   useEffect(() => {
     if (status === 'authenticated') {
@@ -143,6 +154,10 @@ function MyReviewsPage() {
     }
     return () => pendingRequest.current?.abort()
   }, [backendToken, status, currentPage, fetchReviews])
+
+  // 削除の応答を待つ間に、別のページや新しい一覧へ切り替わったかを調べるための最新の値
+  const latestView = useRef({ reviewsData, currentPage })
+  useEffect(() => { latestView.current = { reviewsData, currentPage } }, [reviewsData, currentPage])
 
   // レビュー編集機能
   const handleEditReview = (review: UserReviewData) => {
@@ -167,7 +182,11 @@ function MyReviewsPage() {
 
   // レビュー削除機能
   const handleDeleteReview = (reviewId: number) => {
-    if (reviewsData) {
+    const latest = latestView.current
+    if (latest.currentPage !== currentPage || latest.reviewsData !== reviewsData) {
+      // 削除を始めたときの一覧はもう表示していないので、いまのページを取得し直す
+      fetchReviews(latest.currentPage)
+    } else if (reviewsData) {
       const updatedReviews = reviewsData.reviews.filter(review => review.id !== reviewId)
       setReviewsData({
         ...reviewsData,
@@ -182,9 +201,11 @@ function MyReviewsPage() {
         }
       })
 
-      // 現在のページにレビューがなくなった場合、前のページに戻る
-      if (updatedReviews.length === 0 && currentPage > 1) {
-        setCurrentPage(currentPage - 1)
+      // 現在のページにレビューがなくなった場合、前のページに戻る。
+      // 1ページ目なら、後ろのページから繰り上がったレビューを取得し直す
+      if (updatedReviews.length === 0) {
+        if (currentPage > 1) setCurrentPage(currentPage - 1)
+        else if (reviewsData.pagination.total_count > 1) fetchReviews(1)
       }
     }
     setIsEditModalOpen(false)
@@ -311,9 +332,7 @@ function MyReviewsPage() {
                     {(review.period_year || review.period_term) && (
                       <div className="flex items-center text-sm text-gray-500">
                         <FaCalendar className="mr-1" />
-                        {review.period_year && `${review.period_year}年`}
-                        {review.period_year && review.period_term && ' '}
-                        {review.period_term}
+                        {formatReviewPeriod(review.period_year, review.period_term)}
                       </div>
                     )}
                   </div>

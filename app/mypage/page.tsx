@@ -104,6 +104,9 @@ export default function MyPage() {
   const [mypageData, setMypageData] = useState<MypageData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // 取得やログアウトの失敗（サーバーエラー・通信失敗）は再ログインでは直らないため、認証エラーと分けてやり直しを案内する
+  const [errorKind, setErrorKind] = useState<'auth' | 'fetch' | 'logout'>('auth')
+  const [signOutTarget, setSignOutTarget] = useState('/')
   const [editingReview, setEditingReview] = useState<any>(null)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
 
@@ -118,6 +121,7 @@ export default function MyPage() {
     try {
       setLoading(true)
       setError(null)
+      setErrorKind('auth')
 
       // 🔥 一時的なエラーテスト用 - 削除する前にコメントアウトしてください
       // throw new Error('認証エラーのテスト')
@@ -135,6 +139,7 @@ export default function MyPage() {
         setError('アクセスが拒否されました。権限を確認してください。')
       } else {
         setError('データの取得に失敗しました。時間をおいて再度お試しください。')
+        setErrorKind('fetch')
       }
     } finally {
       setLoading(false)
@@ -155,6 +160,8 @@ export default function MyPage() {
       await signOutWithRevocation({ callbackUrl })
     } catch (error) {
       setError('ログアウトに失敗しました。通信状態を確認して再度お試しください。')
+      setErrorKind('logout')
+      setSignOutTarget(callbackUrl)
       setIsLoggingOut(false)
     }
   }
@@ -211,6 +218,12 @@ export default function MyPage() {
   }
 
   if (error) {
+    const errorView = {
+      auth: { title: '認証エラーが発生しました', action: '再度ログインする', run: () => handleSignOut('/auth/signin') },
+      fetch: { title: 'エラーが発生しました', action: '再試行', run: fetchMypageData },
+      logout: { title: 'ログアウトできませんでした', action: 'もう一度ログアウトする', run: () => handleSignOut(signOutTarget) },
+    }[errorKind]
+
     return (
       <div className="min-h-screen bg-white flex items-center justify-center p-4">
         <div className="max-w-md mx-auto">
@@ -219,18 +232,18 @@ export default function MyPage() {
               <div className="mb-6">
                 <FaExclamationTriangle className="w-16 h-16 mx-auto text-red-500" />
               </div>
-              <h3 className="text-xl font-bold text-red-800 mb-4">認証エラーが発生しました</h3>
+              <h3 className="text-xl font-bold text-red-800 mb-4">{errorView.title}</h3>
               <p className="text-red-600 mb-6 leading-relaxed">{error}</p>
 
               <button
-                onClick={() => handleSignOut('/auth/signin')}
+                onClick={() => errorView.run()}
                 disabled={isLoggingOut}
                 className="group relative flex items-center justify-center w-full px-6 py-3 rounded-2xl font-medium transition-all duration-300 shadow-xs border backdrop-blur-xs overflow-hidden bg-linear-to-r from-green-50 to-emerald-50 text-green-700 border-green-200/50 hover:from-green-100 hover:to-emerald-100 hover:shadow-green-200/25 hover:scale-[1.02] hover:shadow-lg active:scale-[0.98]"
               >
                 <div className="absolute inset-0 bg-linear-to-r from-white/0 via-white/40 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-out" />
                 <div className="flex items-center relative">
-                  <FaSignOutAlt className="w-4 h-4 mr-2 transform group-hover:scale-110 transition-transform duration-200" />
-                  再度ログインする
+                  {errorKind !== 'fetch' && <FaSignOutAlt className="w-4 h-4 mr-2 transform group-hover:scale-110 transition-transform duration-200" />}
+                  {errorView.action}
                 </div>
               </button>
             </div>

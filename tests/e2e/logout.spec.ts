@@ -18,7 +18,7 @@ for (const scenario of [
   test(`${scenario.name}でAPI失効後にセッションを終了する`, async ({ page }) => {
     const calls: string[] = []
     if (scenario.relogin) {
-      await page.route('**/api/v1/mypage**', route => route.fulfill({ status: 500, json: { error: 'test failure' } }))
+      await page.route('**/api/v1/mypage**', route => route.fulfill({ status: 403, json: { error: 'test failure' } }))
     } else {
       await mockMypage(page)
     }
