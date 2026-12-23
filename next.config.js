@@ -166,6 +166,12 @@ const nextConfig = {
   // スマホの実機で確認するときは、開発機の LAN の IP も一時的に加える。本番には影響しない。
   allowedDevOrigins: ['127.0.0.1'],
 
+  // E2E では、テスト前にコンパイルしたページを最後まで残す。既定では60秒使われないページが破棄され、
+  // 次に開いたときの再コンパイルでテストが時間切れになる。next dev だけの設定で、本番には影響しない。
+  ...(process.env.E2E_KEEP_COMPILED_PAGES === 'true'
+    ? { onDemandEntries: { maxInactiveAge: 60 * 60 * 1000, pagesBufferLength: 100 } }
+    : {}),
+
   // Next.js は metadata（title・canonical・robots）を後から送るため、Googlebot には
   // <body> 側に出ることがある。Google は <head> 以外の canonical を使わないので、
   // Googlebot にも <head> に出す（ブロッキング描画）。残りは Next.js の既定の一覧
