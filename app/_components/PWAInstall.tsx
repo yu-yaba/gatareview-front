@@ -137,12 +137,13 @@ export default function PWAInstall() {
 
   if (!isVisible || (!showInstallPrompt && !isIOS)) return null;
 
+  // 外側の枠は画面の横幅いっぱいに広がるので、クリックは中央のカードだけで受け取る。
   return (
     <>
       {/* Android/Chrome用のインストールプロンプト */}
       {showInstallPrompt && deferredPrompt && (
-        <div className="fixed bottom-6 left-4 right-4 z-50 animate-slide-up">
-          <div className="bg-white/90 backdrop-blur-md border border-gray-200 rounded-2xl shadow-xl p-5 mx-auto max-w-sm">
+        <div className="pointer-events-none fixed bottom-6 left-4 right-4 z-50 animate-slide-up">
+          <div className="pointer-events-auto bg-white/90 backdrop-blur-md border border-gray-200 rounded-2xl shadow-xl p-5 mx-auto max-w-sm">
             <div className="relative">
               {/* ヘッダー */}
               <div className="flex items-start justify-between mb-4">
@@ -205,8 +206,8 @@ export default function PWAInstall() {
 
       {/* iOS Safari用の手動インストール指示 */}
       {isIOS && (
-        <div className="fixed bottom-6 left-4 right-4 z-50 animate-slide-up">
-          <div className="bg-white/90 backdrop-blur-md border border-gray-200 rounded-2xl shadow-xl p-5 mx-auto max-w-sm">
+        <div className="pointer-events-none fixed bottom-6 left-4 right-4 z-50 animate-slide-up">
+          <div className="pointer-events-auto bg-white/90 backdrop-blur-md border border-gray-200 rounded-2xl shadow-xl p-5 mx-auto max-w-sm">
             <div className="relative">
               {/* ヘッダー */}
               <div className="flex items-start justify-between mb-4">

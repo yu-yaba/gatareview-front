@@ -713,3 +713,48 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
     })
   })
 }
+
+for (const platform of [
+  { name: 'Android/Chrome', heading: 'ガタレビュ', userAgent: undefined },
+  { name: 'iPad', heading: 'ホーム画面に追加', userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' },
+]) {
+  test.describe(`インストール案内 (${platform.name})`, () => {
+    // 案内より下までスクロールできる高さにして、ログインボタンを案内の真横に置く。
+    test.use({ viewport: { width: 1280, height: 600 }, ...(platform.userAgent ? { userAgent: platform.userAgent } : {}) })
+
+    test('案内の横にあるボタンを押せて、案内自体も閉じられる', async ({ page }) => {
+      await mockSession(page, { authenticated: false })
+      await page.route('**/api/auth/signin/google**', route => route.abort())
+      await page.goto('/auth/signin')
+      const signInButton = page.getByRole('button', { name: 'Googleでログイン' })
+      await expect(signInButton).toBeEnabled()
+
+      const heading = page.getByRole('heading', { name: platform.heading, exact: true })
+      await expect(async () => {
+        await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+          platforms: ['web'], prompt: async () => {}, userChoice: new Promise(() => {}),
+        })))
+        await expect(heading).toBeVisible({ timeout: 500 })
+      }).toPass()
+      const frame = page.locator('div.fixed').filter({ has: heading })
+      await expect.poll(() => frame.evaluate(element => element.getAnimations().every(animation => animation.playState === 'finished'))).toBe(true)
+
+      const frameBox = (await frame.boundingBox())!
+      const before = (await signInButton.boundingBox())!
+      await page.evaluate(distance => window.scrollBy({ top: distance, behavior: 'instant' }),
+        before.y + before.height / 2 - (frameBox.y + frameBox.height / 2))
+      const button = (await signInButton.boundingBox())!
+      const center = { x: button.x + button.width / 2, y: button.y + button.height / 2 }
+      expect(center.y).toBeGreaterThan(frameBox.y)
+      expect(center.y).toBeLessThan(frameBox.y + frameBox.height)
+
+      // 座標で押す。locator.click() は邪魔な要素を避けるためにスクロールすることがある。
+      const signInRequest = page.waitForRequest('**/api/auth/signin/google**', { timeout: 15_000 })
+      await page.mouse.click(center.x, center.y)
+      await signInRequest
+
+      await frame.getByRole('button', { name: '閉じる' }).click()
+      await expect(heading).toHaveCount(0)
+    })
+  })
+}
