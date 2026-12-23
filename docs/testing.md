@@ -25,6 +25,7 @@ E2E は `tests/e2e/` に置く。
 - `review-access.spec.ts`: レビュー閲覧制限まわりの詳細シナリオ。
 - `review-access.smoke.spec.ts`: 短時間で確認する smoke シナリオ。
 - `review-access.helpers.ts`: テスト補助。
+- `compile-pages.ts`: テスト開始前に各ページを一度開き、`next dev` のコンパイルを済ませる。新しいページをテストするときは `paths` に加える。加えないと、CI ではコンパイルと表示を合わせて5秒を超え、画面遷移のテストが1回目だけ失敗することがある。
 
 ブラウザ未インストール環境では以下を実行する。
 

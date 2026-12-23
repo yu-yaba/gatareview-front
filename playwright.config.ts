@@ -31,6 +31,8 @@ export default defineConfig({
   ],
   ...(shouldStartLocalServer
     ? {
+        // webServer の起動後、最初のテストの前に実行される。
+        globalSetup: "./tests/e2e/compile-pages.ts",
         webServer: [
           {
             command: "node tests/e2e/mock-backend.mjs",
@@ -55,6 +57,7 @@ export default defineConfig({
               NEXT_PUBLIC_RECAPTCHA_SITE_KEY: "playwright-recaptcha-site-key",
               NEXT_PUBLIC_GA_ID: "",
               DOCKER_BACKEND_URL: mockApiURL,
+              E2E_KEEP_COMPILED_PAGES: "true",
             },
           },
         ],
