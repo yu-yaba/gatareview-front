@@ -64,6 +64,7 @@ function MyBookmarksPage() {
     pendingRequest.current?.abort()
     const controller = new AbortController()
     pendingRequest.current = controller
+    let movingToLastPage = false
     try {
       setLoading(true)
       setError(null)
@@ -75,6 +76,15 @@ function MyBookmarksPage() {
       if (!validateBookmarksResponse(response.data)) {
         console.error('無効なレスポンス構造')
         throw new Error('INVALID_RESPONSE_STRUCTURE')
+      }
+
+      // 解除で件数が減ったり、URLで後ろのページを開いたりして範囲外になったら、最後のページを開き直す
+      const { total_pages: totalPages, total_count: totalCount } = response.data.pagination
+      const lastPage = Math.max(1, totalPages)
+      if (response.data.bookmarks.length === 0 && totalCount > 0 && page > lastPage) {
+        movingToLastPage = true
+        setCurrentPage(lastPage, { replace: true })
+        return
       }
 
       setBookmarksData(response.data)
@@ -124,9 +134,9 @@ function MyBookmarksPage() {
         }
       }
     } finally {
-      if (pendingRequest.current === controller && !controller.signal.aborted) setLoading(false)
+      if (pendingRequest.current === controller && !controller.signal.aborted && !movingToLastPage) setLoading(false)
     }
-  }, [validateBookmarksResponse])
+  }, [validateBookmarksResponse, setCurrentPage])
 
   useEffect(() => {
     if (status === 'authenticated') {

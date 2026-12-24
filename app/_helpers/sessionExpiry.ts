@@ -1,5 +1,6 @@
 import { signOut } from 'next-auth/react'
 import { error as notifyError } from './notifications'
+import { announceSignedOut } from './signedOut'
 
 // バックエンドがAPIトークンを拒否（401）したときに、ログイン済みに見える状態を終わらせる。
 export const SESSION_EXPIRED_SIGNIN_URL = '/auth/signin?error=SessionExpired'
@@ -51,6 +52,7 @@ async function endRejectedSession(rejectedToken: string) {
     const result = await signOut({ redirect: false, callbackUrl: SESSION_EXPIRED_SIGNIN_URL })
     if (!result?.url) throw new Error('sign-out failed')
   }
+  announceSignedOut()
   window.location.assign(SESSION_EXPIRED_SIGNIN_URL)
   return true
 }

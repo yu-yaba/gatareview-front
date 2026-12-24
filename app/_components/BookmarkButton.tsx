@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { FaBookmark, FaRegBookmark, FaSpinner } from 'react-icons/fa'
 import LoginPromptModal from './LoginPromptModal'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
+import { apiErrorMessage } from '../_helpers/helpers'
 
 interface BookmarkButtonProps {
   lectureId: number
@@ -22,7 +23,11 @@ export default function BookmarkButton({
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
 
+  // ボタンの操作が成功した後に、操作前の状態を表す古い応答が届いても使わない
+  const latestFetch = useRef(0)
+
   const fetchBookmarkStatus = useCallback(async () => {
+    const id = ++latestFetch.current
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_ENV}/api/v1/lectures/${lectureId}/bookmarks`, {
         headers: {
@@ -32,6 +37,7 @@ export default function BookmarkButton({
       
       if (res.ok) {
         const data = await res.json()
+        if (id !== latestFetch.current) return
         setBookmarked(data.bookmarked)
       } else if (res.status === 401) {
         void handleBackendUnauthorized(session?.backendToken)
@@ -76,6 +82,7 @@ export default function BookmarkButton({
       })
       
       if (res.ok) {
+        latestFetch.current += 1
         const newBookmarked = !bookmarked
         setBookmarked(newBookmarked)
         onBookmarkChange?.(newBookmarked)
@@ -83,7 +90,9 @@ export default function BookmarkButton({
         void handleBackendUnauthorized(session.backendToken)
       } else {
         const errorData = await res.json()
-        alert(errorData.errors?.[0] || 'エラーが発生しました')
+        alert(apiErrorMessage(errorData, 'エラーが発生しました'))
+        // 「登録済み」などの失敗は表示が古いときに起きるので、正しい状態を取り直す
+        if (res.status !== 429) void fetchBookmarkStatus()
       }
     } catch (error) {
       console.error('ブックマークの操作に失敗:', error)

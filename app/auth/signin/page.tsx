@@ -1,6 +1,6 @@
 'use client'
 
-import { signIn, getSession } from 'next-auth/react'
+import { signIn, getSession, useSession } from 'next-auth/react'
 import { Suspense, useState, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -30,6 +30,7 @@ function SignInPageContent() {
   const [isLoading, setIsLoading] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
   const router = useRouter()
+  const { status } = useSession()
   const searchParams = useSearchParams()
   const errorCode = searchParams.get('error')
   const [signInError, setSignInError] = useState<string | null>(() => signInErrorMessage(errorCode))
@@ -42,15 +43,22 @@ function SignInPageContent() {
     // 強制ログインフラグをチェック（複数アカウントログイン対応）
     const forceLogin = searchParams.get('force') === 'true'
     
-    if (!forceLogin) {
-      // 既にログイン済みの場合はホームページにリダイレクト
-      getSession().then((session) => {
-        if (session?.user && session.backendToken) {
-          router.push('/mypage')
-        }
-      })
+    if (forceLogin || status === 'loading') return
+
+    // 既にログイン済みの場合はマイページへ移動する。履歴を置き換え、「戻る」でこの画面に戻って再び移動するのを防ぐ
+    if (status === 'authenticated') {
+      router.replace('/mypage')
+      return
     }
-  }, [router, searchParams])
+
+    // 最初のセッション取得に失敗すると、ログイン中でも未ログインと表示される。そのまま画面だけを移ると
+    // マイページから戻されて往復し続けるため、ページごと読み込み直してログイン状態を取得し直す
+    let active = true
+    getSession().then((session) => {
+      if (active && session?.user && session.backendToken) window.location.replace('/mypage')
+    })
+    return () => { active = false }
+  }, [router, searchParams, status])
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true)

@@ -9,6 +9,7 @@ import { success, error } from '@/app/_helpers/notifications'
 import { getModalAppElement } from '@/app/_helpers/modalAppElement'
 import { getReviewYearOptions } from '@/app/_helpers/reviewYears'
 import { handleBackendUnauthorized } from '@/app/_helpers/sessionExpiry'
+import { apiErrorMessage } from '@/app/_helpers/helpers'
 import { countCharacters, reviewContentError, REVIEW_CONTENT_MAX_LENGTH } from '@/app/_helpers/reviewContent'
 
 interface ReviewEditModalProps {
@@ -84,7 +85,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
         onClose()
         success('レビューが更新されました')
       } else {
-        error(responseData.errors?.[0] || responseData.error || 'レビューの更新に失敗しました')
+        error(apiErrorMessage(responseData, 'レビューの更新に失敗しました'))
       }
     } catch (err) {
       console.error('レビューの更新に失敗:', err)
@@ -132,7 +133,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
         void handleBackendUnauthorized(session.backendToken)
       } else {
         const errorData = await res.json()
-        error(errorData.message || 'レビューの削除に失敗しました')
+        error(apiErrorMessage(errorData, 'レビューの削除に失敗しました'))
       }
     } catch (err) {
       console.error('レビューの削除に失敗:', err)

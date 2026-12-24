@@ -192,6 +192,12 @@ const nextConfig = {
     return config;
   },
 
+  // ホーム画面のアイコンの「レビュー投稿」は、以前この画面のないURLを指していた。
+  // manifest.json は端末に長く保存されるため、古いURLを開く端末を投稿先の検索へ案内する。
+  async redirects() {
+    return [{ source: '/lectures/new', destination: '/reviews/new', permanent: false }];
+  },
+
   // PWA関連ヘッダー設定
   async headers() {
     return [

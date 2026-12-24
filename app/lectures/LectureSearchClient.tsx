@@ -841,6 +841,9 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                                 <option value="3, 4ターム">3, 4ターム</option>
                                 <option value="通年">通年</option>
                                 <option value="集中">集中</option>
+                                {/* 新しい投稿では選べないが、以前の投稿に残っている値 */}
+                                <option value="前期">前期</option>
+                                <option value="後期">後期</option>
                                 <option value="その他・不明">その他・不明</option>
                               </select>
                             </div>

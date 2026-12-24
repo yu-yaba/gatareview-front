@@ -24,6 +24,8 @@ const NewReviewPage = () => {
   const [totalPages, setTotalPages] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const [hasSearched, setHasSearched] = useState(false);
+  // 取得に失敗した検索。0件と区別し、同じ条件で再試行する
+  const [failedSearch, setFailedSearch] = useState<{ search: string; page: number } | null>(null);
   const [lastSearchTerm, setLastSearchTerm] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
 
@@ -63,6 +65,7 @@ const NewReviewPage = () => {
   const fetchLectures = useCallback(async (search: string, page: number = 1) => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    setFailedSearch(null);
     // 空文字の場合のみ何もしない
     if (!search.trim()) {
       setFetchedLectures([]);
@@ -163,7 +166,7 @@ const NewReviewPage = () => {
       setFetchedLectures([]);
       setTotalPages(0);
       setTotalCount(0);
-      setHasSearched(true);
+      setFailedSearch({ search, page });
     } finally {
       if (abortControllerRef.current === controller && !controller.signal.aborted) {
         setIsLoading(false);
@@ -462,6 +465,16 @@ const NewReviewPage = () => {
 
       {isLoading ? (
         <LoadingSpinner />
+      ) : failedSearch ? (
+        <div className="text-center mt-8">
+          <p className="text-gray-500 mb-4">授業を検索できませんでした</p>
+          <button
+            onClick={() => fetchLectures(failedSearch.search, failedSearch.page)}
+            className="px-6 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            再試行
+          </button>
+        </div>
       ) : (
         <div className="w-full flex flex-col items-center">
           {!hasSearched ? (

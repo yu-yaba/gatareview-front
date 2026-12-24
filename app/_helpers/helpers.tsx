@@ -5,6 +5,10 @@ import { ReviewErrors } from "../_types/ReviewError";
 import { LectureErrors } from "../_types/LectureErrors";
 import { reviewContentError } from "./reviewContent";
 
+// APIのエラー応答から画面に出す文を選ぶ。検証エラーは errors、アクセス制限（429）は error、404などは message で届く。
+export const apiErrorMessage = (body: any, fallback: string): string =>
+  body?.errors?.[0] || body?.error || body?.message || fallback;
+
 export const isEmptyObject = (obj: Record<string, any>): boolean => {
   for (let key in obj) {
     if (obj[key] !== "") {

@@ -147,11 +147,11 @@ export default function MyPage() {
   }, [session?.backendToken])
 
   useEffect(() => {
-    // 認証済みの場合にマイページデータを取得
-    if (session && status === 'authenticated') {
+    // 認証済みの場合にマイページデータを取得（取り直すと編集中の画面が消えるため、ログインが変わったときだけ）
+    if (status === 'authenticated') {
       fetchMypageData()
     }
-  }, [session, status, fetchMypageData])
+  }, [status, fetchMypageData])
 
   const handleSignOut = async (callbackUrl = '/') => {
     setIsLoggingOut(true)
@@ -204,6 +204,11 @@ export default function MyPage() {
     setIsEditModalOpen(false)
     setEditingReview(null)
   }
+
+  // user_reviews と bookmarked_lectures は最大10件しか届かない。レビューは総数から数え、
+  // 総数が届かないブックマークは、上限まで届いたら「以上」を付ける。
+  const hiddenReviews = Math.max(mypageData?.statistics?.reviews_count ?? 0, mypageData?.user_reviews?.length ?? 0) - 4
+  const receivedBookmarks = mypageData?.bookmarked_lectures?.length ?? 0
 
   if (status === 'loading' || loading) {
     return (
@@ -471,7 +476,7 @@ export default function MyPage() {
                     <div className="text-center pt-6">
                       <div className="mb-4">
                         <div className="inline-flex items-center px-4 py-2 bg-linear-to-r from-gray-100 to-slate-100 rounded-xl text-sm text-gray-600 font-medium">
-                          他 {(mypageData?.user_reviews?.length ?? 0) - 4} 件の投稿レビュー
+                          他 {hiddenReviews} 件の投稿レビュー
                         </div>
                       </div>
                       <Link
@@ -558,7 +563,7 @@ export default function MyPage() {
                     <div className="text-center pt-6">
                       <div className="mb-4">
                         <div className="inline-flex items-center px-4 py-2 bg-linear-to-r from-gray-100 to-slate-100 rounded-xl text-sm text-gray-600 font-medium">
-                          他 {(mypageData?.bookmarked_lectures?.length ?? 0) - 4} 件のブックマーク
+                          他 {receivedBookmarks - 4} 件{receivedBookmarks >= 10 ? '以上' : ''}のブックマーク
                         </div>
                       </div>
                       <Link

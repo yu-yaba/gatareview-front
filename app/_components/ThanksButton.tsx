@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { FaHeart, FaRegHeart, FaSpinner } from 'react-icons/fa'
 import LoginPromptModal from './LoginPromptModal'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
+import { apiErrorMessage } from '../_helpers/helpers'
 
 interface ThanksButtonProps {
   reviewId: number
@@ -25,7 +26,11 @@ export default function ThanksButton({
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
 
+  // ボタンの操作が成功した後に、操作前の状態を表す古い応答が届いても使わない
+  const latestFetch = useRef(0)
+
   const fetchThanksStatus = useCallback(async () => {
+    const id = ++latestFetch.current
     try {
       const headers: { [key: string]: string } = {};
       if (session?.backendToken) {
@@ -37,6 +42,7 @@ export default function ThanksButton({
       
       if (res.ok) {
         const data = await res.json()
+        if (id !== latestFetch.current) return
         setThanked(data.thanked)
         setThanksCount(data.thanks_count)
       } else if (res.status === 401) {
@@ -75,6 +81,7 @@ export default function ThanksButton({
       
       if (res.ok) {
         const data = await res.json()
+        latestFetch.current += 1
         const newThanked = !thanked
         const newThanksCount = data.thanks_count
         
@@ -86,7 +93,9 @@ export default function ThanksButton({
         void handleBackendUnauthorized(session.backendToken)
       } else {
         const errorData = await res.json()
-        alert(errorData.errors?.[0] || 'エラーが発生しました')
+        alert(apiErrorMessage(errorData, 'エラーが発生しました'))
+        // 「送信済み」などの失敗は表示が古いときに起きるので、正しい状態を取り直す
+        if (res.status !== 429) void fetchThanksStatus()
       }
     } catch (error) {
       console.error('ありがとうの送信に失敗:', error)

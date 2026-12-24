@@ -13,6 +13,7 @@ import { useCancelOnNavigation } from '../../../_hooks/useCancelOnNavigation';
 import Loading from '../../../_components/Loading';
 import ReviewSelectField from '../../../_components/ReviewSelectField';
 import { countCharacters, REVIEW_CONTENT_MAX_LENGTH } from '../../../_helpers/reviewContent';
+import { clearReviewDraft, keptReviewDraft, registerReviewForm } from '../../../_helpers/reviewDraft';
 import { FaArrowLeft, FaHeart, FaBookOpen, FaUser, FaUniversity, FaStar } from 'react-icons/fa';
 
 declare global {
@@ -23,12 +24,14 @@ declare global {
 
 const ReviewPage = () => {
   const params = useParams<{ id: string }>();
-  const [lecture, setLecture] = useState<LectureSchema | null>(null);
-  const [review, setReview] = useState<ReviewData | null>(null);
+  // ログインの有効期限切れで作り直された場合だけ、書きかけの内容がある
+  const [draft] = useState(() => keptReviewDraft(params.id));
+  const [lecture, setLecture] = useState<LectureSchema | null>(draft?.lecture ?? null);
+  const [review, setReview] = useState<ReviewData | null>(draft?.review ?? null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingLecture, setIsLoadingLecture] = useState(true);
+  const [isLoadingLecture, setIsLoadingLecture] = useState(!draft);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const [ratingValue, setRatingValue] = useState(3);
+  const [ratingValue, setRatingValue] = useState(draft?.review.rating ?? 3);
   const router = useRouter();
   const lectureRequest = useRef<AbortController | null>(null);
   const cancelLecture = useCallback(() => lectureRequest.current?.abort(), []);
@@ -90,8 +93,19 @@ const ReviewPage = () => {
     }
   ], [reviewYearOptions]);
 
+  useEffect(clearReviewDraft, []);
+  const editedAt = useRef<number | null>(null);
+  const openForm = useRef(draft);
+  useEffect(() => {
+    openForm.current = lecture && review
+      ? { lecture, review, editedAt: editedAt.current, submitting: isLoading }
+      : null;
+  }, [lecture, review, isLoading]);
+  useEffect(() => registerReviewForm(() => openForm.current), []);
+
   // 講義詳細取得
   useEffect(() => {
+    if (draft) return;
     const controller = new AbortController();
     lectureRequest.current = controller;
     const fetchLecture = async () => {
@@ -128,11 +142,12 @@ const ReviewPage = () => {
 
     fetchLecture();
     return () => controller.abort();
-  }, [params.id, router]);
+  }, [params.id, router, draft]);
 
   // レビューフォームのロジック（最適化）
   const updateReview = useCallback((name: string, value: string | number) => {
     if (!review) return;
+    editedAt.current = Date.now();
     setReview((prevReview) => ({ ...prevReview!, [name]: value }));
   }, [review]);
 
@@ -404,6 +419,13 @@ const ReviewPage = () => {
               </p>
               {renderFieldError('content')}
             </div>
+
+            {draft && (
+              <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                ログインの有効期限が切れました。このまま投稿すると、ログインなしの投稿になります。ログインして投稿する場合は、先にコメントをコピーしてから、ログインし直してください。
+                {draft.submitting && '送信の途中だったため、投稿が済んでいる可能性があります。もう一度投稿する前に、授業詳細で確認してください。'}
+              </p>
+            )}
 
             {/* ボタンセクション */}
             <div className="flex flex-col sm:flex-row gap-4 pt-8 border-t border-gray-200">
