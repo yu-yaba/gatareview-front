@@ -27,8 +27,8 @@ const withPWA = require('next-pwa')({
   buildExcludes: [/app-build-manifest\.json$/, excludeUnusedRouteJavaScript],
   // オフライン時の代替画面。静的に生成される公開ページで、ビルドごとに更新する。
   manifestTransforms: [addOfflinePageToPrecache],
-  // Social-preview assets remain publicly served; they are not needed offline.
-  publicExcludes: ['!noprecache/**/*', '!gatareview_ogp.png', '!ogp.png', '!green-title.svg', '!white-title.svg'],
+  // 直下の画像でオフライン時に必要なのは、/offline に出すアイコンだけ。ほかは初回の通信量が増えるだけなので保存しない。
+  publicExcludes: ['!noprecache/**/*', '!*.{png,svg}', 'icon-192x192.png'],
   disable: process.env.NODE_ENV === 'development',
   // 既に配布済みの古いSWが作成したキャッシュ（api-cache/pages等）を削除する
   importScripts: ['/sw-cache-cleanup.js'],
@@ -226,11 +226,12 @@ const nextConfig = {
         ],
       },
       {
+        // 名前・アイコン・ショートカットの変更が利用中の端末にも届くよう、開くたびに更新を確認させる
         source: '/manifest.json',
         headers: [
           {
             key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            value: 'public, max-age=0, must-revalidate',
           },
         ],
       },
@@ -239,9 +240,11 @@ const nextConfig = {
 
   // 画像最適化設定
   images: {
+    // サイト内の画像で変換するのは、next/image で表示しているロゴとアイコンだけにする。
+    // 画像を next/image で新しく使うときは、ここにも追加する（ないと開発中にエラーになる）。
+    localPatterns: ['/white-header-title.png', '/green-footer-title.png', '/icon-96x96.png']
+      .map(pathname => ({ pathname, search: '' })),
     remotePatterns: [
-      { protocol: 'https', hostname: 'gatareview.com', port: '' },
-      { protocol: 'https', hostname: 'www.gatareview.com', port: '' },
       // Googleのプロフィール画像（/a/<id>=s96-c、旧形式は/a-/）だけを最適化する。
       // ホスト全体を許可すると、同じホストのアバター以外の画像（フォト・ドライブ等）も取得・変換できてしまう。
       // サイズ指定（=sN）や品質の違いによる変換回数の増加までは防げない。
@@ -261,4 +264,6 @@ module.exports = require('@sentry/nextjs/config').withSentryConfig(withPWA(nextC
   silent: true,
   telemetry: false,
   sourcemaps: { disable: true },
+  // 性能計測とSDK自身のデバッグ出力は使っていないので、ブラウザに配るコードから外す
+  webpack: { treeshake: { removeTracing: true, removeDebugLogging: true } },
 });

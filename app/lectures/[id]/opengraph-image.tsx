@@ -3,11 +3,13 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { getLectureForMetadata } from '@/app/_helpers/serverLectureApi';
 
-export const revalidate = 300;
+// 同じ文字の組み合わせなら結果は変わらない。保存しておくと、Google Fonts につながらないときも画像を作れる
+const FONT_CACHE: RequestInit = { next: { revalidate: 30 * 24 * 60 * 60 } };
 
 async function loadFont(subset: string, weight: number) {
   const fontResponse = await fetch(
-    `https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@${weight}&text=${encodeURIComponent(subset)}`
+    `https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@${weight}&text=${encodeURIComponent(subset)}`,
+    FONT_CACHE
   );
   if (!fontResponse.ok) {
     throw new Error(`Failed to fetch font CSS for weight ${weight}`);
@@ -19,7 +21,7 @@ async function loadFont(subset: string, weight: number) {
     throw new Error(`Failed to extract font URL for weight ${weight}`);
   }
 
-  const fontDataResponse = await fetch(fontUrl);
+  const fontDataResponse = await fetch(fontUrl, FONT_CACHE);
   if (!fontDataResponse.ok) {
     throw new Error(`Failed to fetch font data for weight ${weight}`);
   }
@@ -101,6 +103,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     {
       width: 1200,
       height: 630,
+      // 既定ではアクセスのたびに画像を作り直す。CDN に1時間保存し、その後1日は古い画像を返しながら更新する。
+      headers: { 'Cache-Control': 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400' },
       fonts: [
         {
           name: 'Noto Sans JP',

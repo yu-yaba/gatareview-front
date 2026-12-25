@@ -24,7 +24,6 @@
 
 ### レビュー
 - `reviewApi.createReview(lectureId, reviewData)`: `POST /lectures/:lectureId/reviews`
-- `reviewApi.getUserReviews()`: 現状は `/users/reviews` を参照しているが、バックエンドの現行 routes には存在しない。ユーザー自身のレビュー一覧は `mypageApi.getReviews()` を使う。
 
 ### 管理設定
 - `reviewAccessAdminApi.getReviewAccess()`: `GET /admin/review-access`
@@ -34,16 +33,6 @@
 - `mypageApi.getMypage()`: `GET /mypage`
 - `mypageApi.getReviews(page, perPage)`: `GET /mypage/reviews?page=...&per_page=...`
 - `mypageApi.getBookmarks(page, perPage)`: `GET /mypage/bookmarks?page=...&per_page=...`
-
-## fetch hooks
-`app/_hooks/api.ts` はホーム画面向けの軽量 hooks を提供する。
-
-- `usePopularLectures()`: `/api/v1/lectures/popular`
-- `useNoReviewsLectures()`: `/api/v1/lectures/no_reviews`
-- `useLatestReviews()`: `/api/v1/reviews/latest`
-- `useTotalReviews()`: `/api/v1/reviews/total`
-
-この hook は `NEXT_PUBLIC_ENV` と URL を連結して `fetch` する。レスポンスが `{ lectures: [...] }` または `{ reviews: [...] }` の場合は配列だけを state に格納し、配列レスポンスの場合もそのまま扱う。
 
 ## NextAuth とバックエンド JWT
 `app/_helpers/authOptions.ts` が Google OAuth とバックエンド認証の接続点である。

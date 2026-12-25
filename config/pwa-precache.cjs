@@ -20,10 +20,21 @@ function excludeUnusedRouteJavaScript({ asset, compilation }) {
   return !required.has(asset.name);
 }
 
+// Files under /_next/static/ have unique names per content, so the URL alone identifies
+// them. Without a revision Workbox reuses the copy the page has just downloaded instead of
+// fetching it again. The CSS also lists font subsets this site never displays (Cyrillic,
+// Greek, ...): only the preloaded ones (*.p.woff2) are kept.
+function preparePrecacheEntries(entries) {
+  return entries
+    .filter(({ url }) => !url.endsWith('.woff2') || url.endsWith('.p.woff2'))
+    .map(entry => entry.url.startsWith('/_next/static/') ? { ...entry, revision: undefined } : entry);
+}
+
 // Precache the static /offline page used as the navigation fallback.
 // A null revision is replaced with the build ID by next-pwa's own transform,
 // so each deployment re-fetches the HTML that matches its JavaScript chunks.
-async function addOfflinePageToPrecache(entries) {
+async function addOfflinePageToPrecache(allEntries) {
+  const entries = preparePrecacheEntries(allEntries);
   if (entries.some(entry => entry.url === '/offline')) return { manifest: entries, warnings: [] };
   return { manifest: [...entries, { url: '/offline', revision: null }], warnings: [] };
 }
