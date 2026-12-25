@@ -1,7 +1,7 @@
 'use client'
 import StarRating from '@/app/_components/StarRating'
 import LectureSummary from './LectureSummary';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { LectureReviewsResponse, ReviewAccessState, ReviewSchema } from '@/app/_types/ReviewSchema';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
@@ -15,6 +15,7 @@ import { useSession } from 'next-auth/react';
 import { useAuth } from '../../_hooks/useAuth';
 import AffiliateSlot from '../../_components/AffiliateSlot';
 import { ANONYMOUS_REVIEW_VIEWER, getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
+import { averageRating } from '@/app/_helpers/averageRating';
 import { toPublicReview } from '@/app/_helpers/publicReview';
 import { formatReviewText } from '@/app/_helpers/reviewContent';
 import { formatReviewPeriod } from '@/app/_helpers/reviewYears';
@@ -46,7 +47,7 @@ const LectureDetailClient = ({
   const [editingReview, setEditingReview] = useState<ReviewSchema | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isReviewPromptModalOpen, setIsReviewPromptModalOpen] = useState(false);
-  const [reviewsError] = useState<string | null>(initialReviewsError);
+  const [isRetrying, startRetry] = useTransition();
 
   const { data: session, status } = useSession();
   const { user, isAuthenticated } = useAuth();
@@ -81,6 +82,9 @@ const LectureDetailClient = ({
 
   const canViewReviews = reviews.access.access_granted;
 
+  // 別の画面から「戻る」で開いたときに、ブラウザに残っている操作前の画面を出さない
+  const refreshCachedPage = () => router.refresh();
+
   // レビュー編集機能
   const handleEditReview = (review: ReviewSchema) => {
     setEditingReview(review);
@@ -89,22 +93,17 @@ const LectureDetailClient = ({
 
   // 編集後のレビュー更新（更新 API の応答からも投稿者情報は持ち込まず、本人判定は維持する）
   const handleReviewUpdated = (updatedReview: ReviewSchema) => {
-    const updatedReviews = reviews.reviews.map((review: ReviewSchema) =>
-      review.id === updatedReview.id
-        ? { ...review, ...toPublicReview(updatedReview, review.is_own === true) }
-        : review
-    );
-    let avgRating = "0.0";
-    if (updatedReviews.length > 0) {
-      avgRating = (updatedReviews.reduce((total: number, review: ReviewSchema) => total + review.rating, 0) / updatedReviews.length).toFixed(1);
-    }
-    setReviews((currentReviews) => ({
-      ...currentReviews,
-      reviews: updatedReviews,
-      avgRating,
-    }));
+    setReviews((currentReviews) => {
+      const updatedReviews = currentReviews.reviews.map((review: ReviewSchema) =>
+        review.id === updatedReview.id
+          ? { ...review, ...toPublicReview(updatedReview, review.is_own === true) }
+          : review
+      );
+      return { ...currentReviews, reviews: updatedReviews, avgRating: averageRating(updatedReviews) };
+    });
     setIsEditModalOpen(false);
     setEditingReview(null);
+    refreshCachedPage();
   };
 
   if (!viewerMatches) {
@@ -121,19 +120,28 @@ const LectureDetailClient = ({
             lectureId={lectureId}
             avgRating={reviews.avgRating}
             reviewCount={reviews.reviews.length}
-            reviewsError={reviewsError}
+            reviewsError={initialReviewsError}
           />
 
           {/* レビュー一覧セクション */}
           <div className="max-w-6xl mx-auto relative">
-            {reviewsError && (
-              <div className="mb-6 rounded-3xl border border-red-200 bg-red-50 px-6 py-5 text-red-700 shadow-xs">
-                {reviewsError}
+            {initialReviewsError && (
+              <div role="alert" className="mb-6 rounded-3xl border border-red-200 bg-red-50 px-6 py-5 text-red-700 shadow-xs">
+                <p>{initialReviewsError}</p>
+                {/* 取得できたら、page.tsx の key が変わってこの画面を作り直す */}
+                <button
+                  type="button"
+                  onClick={() => startRetry(() => router.refresh())}
+                  aria-disabled={isRetrying}
+                  className="mt-3 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold hover:bg-red-100"
+                >
+                  {isRetrying ? '取得中...' : '再試行'}
+                </button>
               </div>
             )}
 
             {/* レビューカード */}
-            {!reviewsError && <div className="space-y-6">
+            {!initialReviewsError && <div className="space-y-6">
               {reviews.reviews && reviews.reviews.map((review: ReviewSchema, index: number) => (
                 <div
                   key={review.id}
@@ -258,7 +266,13 @@ const LectureDetailClient = ({
                   <div className="flex items-center justify-between pt-4 border-t border-gray-100">
                     <div className="flex items-center gap-3">
                       {/* ありがとうボタン */}
-                      <ThanksButton reviewId={review.id} initialThanksCount={review.thanks_count} />
+                      <ThanksButton
+                        reviewId={review.id}
+                        initialThanked={review.thanked}
+                        initialThanksCount={review.thanks_count}
+                        isOwnReview={review.is_own}
+                        onThanksChange={refreshCachedPage}
+                      />
 
                       {/* 報告ボタン（全ユーザーに表示） */}
                       <ReportButton reviewId={review.id} />
@@ -282,7 +296,7 @@ const LectureDetailClient = ({
             </div>}
 
             {/* レビューがない場合の表示 */}
-            {!reviewsError && reviews.reviews.length === 0 && (
+            {!initialReviewsError && reviews.reviews.length === 0 && (
               <div className="text-center py-16">
                 <div className="mb-4">
                   <FaComments className="mx-auto text-5xl text-gray-300" />

@@ -94,13 +94,8 @@ body {
 }
 
 /* ========================================
-   Swiper Component Customizations
+   Responsive Utilities
 ======================================== */
-.swiper-button-next, 
-.swiper-button-prev {
-  @apply w-6 h-6 top-1/2;
-  @apply md:w-24 md:h-24;
-}
 
 /* Responsive line break utility */
 @media (min-width: 768px) {
@@ -137,14 +132,6 @@ body {
   .animate-card-hover-lift:hover {
     transform: translateY(-12px) scale(1.03);
   }
-}
-
-/* Swiper slide image fix for specific webkit browsers */
-_::-webkit-full-page-media, 
-_:future, 
-:root .swiper-slide img {
-  height: auto;
-  width: 290px;
 }
 
 /* ========================================
@@ -1824,5 +1811,19 @@ _:future,
   .card-futuristic:hover,
   .btn-cosmic:hover {
     transform: none;
+  }
+}
+
+/* 端末で動きを減らす設定にしている人には、装飾の動きを見せない（読み込み中の表示は残す） */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
   }
 }

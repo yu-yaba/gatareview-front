@@ -7,6 +7,7 @@ import Link from 'next/link'
 import Loading from '../../_components/Loading'
 import { mypageApi } from '../../_helpers/api'
 import { useUrlPage } from '../../_hooks/useUrlPage'
+import { useFocusAfterLoad } from '../../_hooks/useFocusAfterLoad'
 import { useCancelOnNavigation } from '../../_hooks/useCancelOnNavigation'
 import {
   FaArrowLeft,
@@ -16,11 +17,10 @@ import {
   FaStar,
   FaCommentAlt,
   FaExclamationTriangle,
-  FaChevronLeft,
-  FaChevronRight,
   FaSearch
 } from 'react-icons/fa'
 import BookmarkButton from '../../_components/BookmarkButton'
+import Pagination from '../../_components/Pagination'
 import type { BookmarkedLectureData, BookmarksApiResponse } from '../../_types/BookmarkedLectureData'
 
 const LoadingSpinner = memo(() => (
@@ -145,19 +145,12 @@ function MyBookmarksPage() {
     return () => pendingRequest.current?.abort()
   }, [backendToken, status, currentPage, fetchBookmarks])
 
-  // ブックマーク削除機能
-  const handleBookmarkRemoved = (lectureId: number) => {
-    if (bookmarksData) {
-      // ページを遷移するまでリストからは消さない
-    }
-  }
-
   // ページネーション
+  const { target: heading, requestFocus } = useFocusAfterLoad<HTMLHeadingElement>(loading)
   const handlePageChange = (page: number) => {
-    if (page >= 1 && bookmarksData && bookmarksData.pagination && page <= (bookmarksData.pagination.total_pages || 0)) {
-      setCurrentPage(page)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    }
+    if (page === currentPage) return
+    requestFocus('scroll')
+    setCurrentPage(page)
   }
 
   if (status === 'loading' || loading) {
@@ -209,7 +202,7 @@ function MyBookmarksPage() {
             <FaArrowLeft className="w-4 h-4 mr-2 transform group-hover:-translate-x-1 transition-transform duration-200" />
             <span className="font-medium">マイページに戻る</span>
           </Link>
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">ブックマークした授業</h1>
+          <h1 ref={heading} tabIndex={-1} className="text-4xl font-bold text-gray-900 mb-2 scroll-mt-4 focus:outline-hidden">ブックマークした授業</h1>
           <p className="text-gray-600 text-lg">あなたがブックマークした授業の一覧</p>
         </div>
 
@@ -235,42 +228,37 @@ function MyBookmarksPage() {
                 className="animate-fade-in"
                 style={{ animationDelay: `${index * 0.1}s` }}
               >
-                <div className="block w-full bg-white rounded-3xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 group relative">
-                  {/* ブックマークボタン（右上） */}
-                  <div className="absolute top-4 right-4 z-10">
-                    <BookmarkButton
-                      lectureId={lecture.id}
-                      onBookmarkChange={(isBookmarked) => {
-                        if (!isBookmarked) {
-                          handleBookmarkRemoved(lecture.id);
-                        }
-                      }}
-                    />
-                  </div>
-
-                  <div className="space-y-4 h-full flex flex-col pr-12">
-                    <div className="space-y-2 grow">
-                      <Link
-                        href={`/lectures/${lecture.id}`}
-                        className="block hover:text-green-600 transition-colors duration-300"
-                      >
-                        <h3 className="text-xl lg:text-2xl font-bold text-gray-900 line-clamp-2 group-hover:text-green-600 transition-colors duration-300 leading-tight">
-                          {lecture.title}
-                        </h3>
-                      </Link>
-                      <div className="space-y-1">
-                        <div className="flex items-center">
-                          <FaUser className="text-blue-500 mr-2 text-sm" />
-                          <p className="text-sm text-gray-700 font-medium">
-                            {lecture.lecturer}
-                          </p>
+                <div className="block w-full bg-white rounded-3xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105 group">
+                  <div className="space-y-4">
+                    {/* スマホの幅では、ボタンが授業名に重ならないよう下に並べる。
+                        解除しても、ページを移動するまでは一覧に残す（押し間違いをすぐ戻せるように） */}
+                    <div className="flex flex-col items-start gap-4 sm:flex-row sm:justify-between">
+                      <div className="min-w-0 space-y-2">
+                        <Link
+                          href={`/lectures/${lecture.id}`}
+                          className="block hover:text-green-600 transition-colors duration-300"
+                        >
+                          <h2 className="text-xl lg:text-2xl font-bold text-gray-900 line-clamp-2 wrap-anywhere group-hover:text-green-600 transition-colors duration-300 leading-tight">
+                            {lecture.title}
+                          </h2>
+                        </Link>
+                        <div className="space-y-1">
+                          <div className="flex items-center">
+                            <FaUser className="text-blue-500 mr-2 text-sm" />
+                            <p className="text-sm text-gray-700 font-medium">
+                              {lecture.lecturer}
+                            </p>
+                          </div>
+                          <div className="flex items-center">
+                            <FaUniversity className="text-purple-500 mr-2 text-sm" />
+                            <p className="text-sm font-semibold text-green-600">
+                              {lecture.faculty}
+                            </p>
+                          </div>
                         </div>
-                        <div className="flex items-center">
-                          <FaUniversity className="text-purple-500 mr-2 text-sm" />
-                          <p className="text-sm font-semibold text-green-600">
-                            {lecture.faculty}
-                          </p>
-                        </div>
+                      </div>
+                      <div className="shrink-0">
+                        <BookmarkButton lectureId={lecture.id} initialBookmarked />
                       </div>
                     </div>
 
@@ -316,42 +304,12 @@ function MyBookmarksPage() {
           </div>
         )}
 
-        {/* ページネーション */}
-        {bookmarksData && bookmarksData.pagination && (bookmarksData.pagination.total_pages || 0) > 1 && (
-          <div className="flex justify-center mt-12">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => handlePageChange(currentPage - 1)}
-                disabled={currentPage === 1}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <FaChevronLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">前へ</span>
-              </button>
-
-              {Array.from({ length: bookmarksData.pagination?.total_pages || 0 }, (_, i) => i + 1).map((page) => (
-                <button
-                  key={page}
-                  onClick={() => handlePageChange(page)}
-                  className={`px-4 py-2 rounded-xl font-medium transition-colors ${page === currentPage
-                      ? 'bg-green-500 text-white'
-                      : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
-                    }`}
-                >
-                  {page}
-                </button>
-              ))}
-
-              <button
-                onClick={() => handlePageChange(currentPage + 1)}
-                disabled={currentPage === (bookmarksData.pagination?.total_pages || 0)}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span className="hidden sm:inline">次へ</span>
-                <FaChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+        {bookmarksData && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={bookmarksData.pagination.total_pages}
+            onPageChange={handlePageChange}
+          />
         )}
       </div>
     </div>

@@ -6,6 +6,7 @@ import { FaSearch, FaUsers, FaStar, FaGraduationCap, FaChartLine, FaBookOpen, Fa
 import { FaXTwitter } from 'react-icons/fa6';
 import type { HomeLectureItem, HomePageData } from '../_types/HomePageData';
 import type { ReviewWithLecture } from '../_types/ReviewWithLecture';
+import { writeStorage } from '../_helpers/browserStorage';
 import { isImeComposing } from '../_helpers/keyboard';
 import { formatReviewText } from '../_helpers/reviewContent';
 
@@ -116,50 +117,39 @@ interface HomePageClientProps extends HomePageData {}
 // ========================================
 // Custom Hooks
 // ========================================
-const useReviewCount = (initialTotalReviews: number | null) => {
-  const [displayedCount, setDisplayedCount] = useState<number | null>(initialTotalReviews === null ? null : 0);
-  const [countingComplete, setCountingComplete] = useState(false);
-
-  const animateCounter = useCallback((targetCount: number) => {
-    const frameDuration = 1000 / COUNTER_CONFIG.FRAME_RATE;
-    const totalFrames = Math.round(COUNTER_CONFIG.DURATION / frameDuration);
-    const counterIncrement = targetCount / totalFrames;
-
-    let frame = 0;
-    const counter = setInterval(() => {
-      frame++;
-      const progress = frame / totalFrames;
-      const currentCount = Math.ceil(progress * targetCount);
-
-      setDisplayedCount(currentCount);
-
-      if (frame === totalFrames) {
-        clearInterval(counter);
-        setCountingComplete(true);
-      }
-    }, frameDuration);
-  }, []);
+const useReviewCount = (totalReviews: number | null) => {
+  // 数え上げの進み具合（0〜1）。始める前は null
+  const [progress, setProgress] = useState<number | null>(null);
 
   useEffect(() => {
-    setCountingComplete(false);
-    // 件数を取得できなかったときは架空の数字を出さず、未取得の表示にする
-    if (initialTotalReviews === null) {
-      setDisplayedCount(null);
-      return;
-    }
-    const targetCount = initialTotalReviews;
-    setDisplayedCount(0);
+    if (totalReviews === null) return;
+    const frameDuration = 1000 / COUNTER_CONFIG.FRAME_RATE;
+    const totalFrames = Math.round(COUNTER_CONFIG.DURATION / frameDuration);
+    // 端末で動きを減らす設定にしている人には、数え上げずに件数を出す
+    let frame = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? totalFrames - 1 : 0;
+    let counter: ReturnType<typeof setInterval> | undefined;
 
-    const timeoutId = setTimeout(() => {
-      animateCounter(targetCount);
+    const start = setTimeout(() => {
+      counter = setInterval(() => {
+        frame += 1;
+        setProgress(frame / totalFrames);
+        if (frame >= totalFrames) clearInterval(counter);
+      }, frameDuration);
     }, COUNTER_CONFIG.START_DELAY);
 
     return () => {
-      clearTimeout(timeoutId);
+      clearTimeout(start);
+      clearInterval(counter);
     };
-  }, [animateCounter, initialTotalReviews]);
+  }, [totalReviews]);
 
-  return { displayedCount, countingComplete };
+  return {
+    // 件数を取得できなかったときは架空の数字を出さず、未取得の表示にする。
+    // 数え上げる前のHTMLには実際の件数を入れて隠しておく（0 を入れると、読み込みの遅い端末で「0件」が見え続ける）
+    displayedCount: totalReviews === null ? null : Math.ceil((progress ?? 1) * totalReviews),
+    countingStarted: progress !== null,
+    countingComplete: progress === 1,
+  };
 };
 
 const useSearch = () => {
@@ -168,8 +158,8 @@ const useSearch = () => {
   const router = useRouter();
 
   const handleSearch = useCallback(() => {
-    sessionStorage.setItem('searchWord', searchWord);
-    sessionStorage.setItem('selectedFaculty', selectedFaculty);
+    writeStorage('sessionStorage', 'searchWord', searchWord);
+    writeStorage('sessionStorage', 'selectedFaculty', selectedFaculty);
     const params = new URLSearchParams();
     if (searchWord) params.set('search', searchWord);
     if (selectedFaculty) params.set('faculty', selectedFaculty);
@@ -261,10 +251,11 @@ ProgressBar.displayName = 'ProgressBar';
 
 interface ReviewCounterProps {
   readonly displayedCount: number | null;
+  readonly countingStarted: boolean;
   readonly countingComplete: boolean;
 }
 
-const ReviewCounter = memo<ReviewCounterProps>(({ displayedCount, countingComplete }) => (
+const ReviewCounter = memo<ReviewCounterProps>(({ displayedCount, countingStarted, countingComplete }) => (
   <div className="mb-6 lg:mb-12 xl:mb-16 flex justify-center relative">
     <div className="relative genius-card p-6 lg:p-10 xl:p-12 rounded-3xl shadow-2xl border border-green-100/30 overflow-hidden group">
       <div className="absolute inset-0 animate-holographic opacity-30 rounded-3xl"></div>
@@ -300,7 +291,7 @@ const ReviewCounter = memo<ReviewCounterProps>(({ displayedCount, countingComple
               </span>
             ) : (
               <>
-                <span className="genius-number text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-bold bg-linear-to-br from-green-600 via-green-500 to-green-600 bg-clip-text text-transparent">
+                <span className={`genius-number text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-bold bg-linear-to-br from-green-600 via-green-500 to-green-600 bg-clip-text text-transparent ${countingStarted ? '' : 'opacity-0'}`}>
                   {displayedCount}
                 </span>
                 <span className="ml-2 lg:ml-3 text-lg lg:text-xl xl:text-2xl text-gray-700 font-medium transform group-hover:translate-y-1 transition-transform duration-700">件</span>
@@ -347,23 +338,23 @@ const SearchSection = memo<SearchSectionProps>(({
         <div className="absolute inset-0 animate-shimmer rounded-3xl"></div>
       </div>
 
-      <h3 className="text-lg lg:text-xl xl:text-2xl 2xl:text-3xl font-bold mb-4 lg:mb-5 xl:mb-6 2xl:mb-8 flex items-center justify-center genius-title-white">
+      <h2 className="text-lg lg:text-xl xl:text-2xl 2xl:text-3xl font-bold mb-4 lg:mb-5 xl:mb-6 2xl:mb-8 flex items-center justify-center genius-title-white">
         <FaSearch className="mr-2 lg:mr-3 2xl:mr-4 text-green-500 animate-pulse" />
         授業を検索する
-      </h3>
+      </h2>
 
       <div className="flex flex-col lg:flex-row gap-3 lg:gap-4 xl:gap-6 relative z-10">
         <div className="grow">
           <input
-            className="w-full px-4 lg:px-5 xl:px-6 2xl:px-8 py-3 lg:py-3.5 xl:py-4 2xl:py-5 text-sm lg:text-base xl:text-lg 2xl:text-xl border-2 border-gray-200 rounded-2xl focus:border-green-500 focus:outline-hidden transition-all duration-500 shadow-inner animate-search-focus backdrop-blur-xs"
-            placeholder="授業名、教授名、学部名で検索..."
+            className="w-full px-4 lg:px-5 xl:px-6 2xl:px-8 py-3 lg:py-3.5 xl:py-4 2xl:py-5 text-base xl:text-lg 2xl:text-xl border-2 border-gray-200 rounded-2xl focus:border-green-500 focus:outline-hidden transition-all duration-500 shadow-inner animate-search-focus backdrop-blur-xs"
+            placeholder="授業名、教授名で検索..."
             type="text"
             value={searchWord}
             onChange={(e) => setSearchWord(e.target.value)}
             onKeyDown={handleKeyDown}
             maxLength={255}
             enterKeyHint="search"
-            aria-label="授業名、教授名、学部名で検索"
+            aria-label="授業名、教授名で検索"
           />
         </div>
 
@@ -373,7 +364,7 @@ const SearchSection = memo<SearchSectionProps>(({
             onChange={(e) => setSelectedFaculty(e.target.value)}
             onKeyDown={handleKeyDown}
             aria-label="学部"
-            className="w-full sm:w-auto lg:w-48 xl:w-52 2xl:w-56 px-4 lg:px-5 xl:px-6 2xl:px-8 py-3 lg:py-3.5 xl:py-4 2xl:py-5 text-sm lg:text-base xl:text-lg 2xl:text-xl border-2 border-gray-200 rounded-2xl focus:border-green-500 focus:outline-hidden transition-all duration-500 bg-white/90 backdrop-blur-xs animate-search-focus"
+            className="w-full sm:w-auto lg:w-48 xl:w-52 2xl:w-56 px-4 lg:px-5 xl:px-6 2xl:px-8 py-3 lg:py-3.5 xl:py-4 2xl:py-5 text-base xl:text-lg 2xl:text-xl border-2 border-gray-200 rounded-2xl focus:border-green-500 focus:outline-hidden transition-all duration-500 bg-white/90 backdrop-blur-xs animate-search-focus"
           >
             {FACULTY_OPTIONS.map(option => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -586,9 +577,8 @@ export default function HomePageClient({
   latestReviews,
   latestReviewsError,
 }: HomePageClientProps) {
-  const [isVisible, setIsVisible] = useState(false);
   const router = useRouter();
-  const { displayedCount, countingComplete } = useReviewCount(totalReviews);
+  const { displayedCount, countingStarted, countingComplete } = useReviewCount(totalReviews);
   const {
     searchWord,
     setSearchWord,
@@ -612,10 +602,6 @@ export default function HomePageClient({
     router.push('/lectures');
   }, [router]);
 
-  useEffect(() => {
-    setIsVisible(true);
-  }, []);
-
   return (
     <>
       <div className="min-h-screen">
@@ -623,7 +609,7 @@ export default function HomePageClient({
         <section className="relative overflow-hidden bg-white min-h-[calc(100vh-64px)] xl:min-h-screen flex flex-col justify-center genius-section">
           <WhiteSectionBg />
 
-          <div className={`relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-16 xl:py-20 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-16 xl:py-20">
             <div className="text-center">
               <h1 className="text-4xl md:text-5xl lg:text-6xl xl:text-7xl 2xl:text-8xl font-bold mb-4 lg:mb-6 xl:mb-8 leading-tight genius-title-white">
                 新大生の
@@ -637,7 +623,7 @@ export default function HomePageClient({
                 <span className="font-semibold text-green-600">リアルな授業情報</span>を共有しよう
               </p>
 
-              <ReviewCounter displayedCount={displayedCount} countingComplete={countingComplete} />
+              <ReviewCounter displayedCount={displayedCount} countingStarted={countingStarted} countingComplete={countingComplete} />
 
               <SearchSection
                 searchWord={searchWord}

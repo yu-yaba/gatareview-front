@@ -9,17 +9,18 @@ import { apiErrorMessage } from '../_helpers/helpers'
 
 interface BookmarkButtonProps {
   lectureId: number
+  // 分かっているときに渡すと、現在の状態を取得する通信を省く
   initialBookmarked?: boolean
   onBookmarkChange?: (bookmarked: boolean) => void
 }
 
 export default function BookmarkButton({ 
   lectureId, 
-  initialBookmarked = false,
+  initialBookmarked,
   onBookmarkChange 
 }: BookmarkButtonProps) {
   const { data: session } = useSession()
-  const [bookmarked, setBookmarked] = useState(initialBookmarked)
+  const [bookmarked, setBookmarked] = useState(initialBookmarked ?? false)
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
 
@@ -49,12 +50,13 @@ export default function BookmarkButton({
 
   useEffect(() => {
     // ログイン時に現在の状態を取得
-    if (session) {
+    if (session && initialBookmarked === undefined) {
       fetchBookmarkStatus()
     }
-  }, [session, fetchBookmarkStatus])
+  }, [session, initialBookmarked, fetchBookmarkStatus])
 
   const handleBookmarkToggle = async () => {
+    if (isLoading) return
     if (!session) {
       setShowLoginModal(true)
       return
@@ -125,7 +127,8 @@ export default function BookmarkButton({
   return (
     <button
       onClick={handleBookmarkToggle}
-      disabled={isLoading}
+      // disabled にすると、送信中にキーボードのフォーカスが外れる
+      aria-disabled={isLoading}
       className={`group relative flex items-center justify-center px-4 py-3 rounded-2xl font-medium transition-all duration-300 shadow-xs border backdrop-blur-xs overflow-hidden ${
         bookmarked
           ? 'bg-linear-to-r from-amber-50 to-yellow-50 text-amber-700 border-amber-200/50 hover:from-amber-100 hover:to-yellow-100 hover:shadow-amber-200/25'

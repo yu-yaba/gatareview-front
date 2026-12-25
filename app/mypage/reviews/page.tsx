@@ -8,6 +8,7 @@ import Loading from '../../_components/Loading'
 import StarRating from '@/app/_components/StarRating'
 import { mypageApi } from '../../_helpers/api'
 import { useUrlPage } from '../../_hooks/useUrlPage'
+import { useFocusAfterLoad } from '../../_hooks/useFocusAfterLoad'
 import { previewReviewText } from '../../_helpers/reviewContent'
 import { formatReviewPeriod } from '../../_helpers/reviewYears'
 import { useCancelOnNavigation } from '../../_hooks/useCancelOnNavigation'
@@ -24,11 +25,10 @@ import {
   FaChartLine,
   FaEdit,
   FaHeart,
-  FaExclamationTriangle,
-  FaChevronLeft,
-  FaChevronRight
+  FaExclamationTriangle
 } from 'react-icons/fa'
 import ReviewEditModal from '../../_components/ReviewEditModal'
+import Pagination from '../../_components/Pagination'
 import type { UserReviewData, ReviewsApiResponse } from '../../_types/UserReviewData'
 
 const LoadingSpinner = memo(() => (
@@ -167,15 +167,13 @@ function MyReviewsPage() {
 
   // 編集後のレビュー更新
   const handleReviewUpdated = (updatedReview: any) => {
-    if (reviewsData) {
-      const updatedReviews = reviewsData.reviews.map(review =>
+    // 応答を待つ間に別のページへ移っていても、移る前の一覧で上書きしない
+    setReviewsData(current => current && {
+      ...current,
+      reviews: current.reviews.map(review =>
         review.id === updatedReview.id ? { ...review, ...updatedReview } : review
-      )
-      setReviewsData({
-        ...reviewsData,
-        reviews: updatedReviews
-      })
-    }
+      ),
+    })
     setIsEditModalOpen(false)
     setEditingReview(null)
   }
@@ -213,11 +211,11 @@ function MyReviewsPage() {
   }
 
   // ページネーション
+  const { target: heading, requestFocus } = useFocusAfterLoad<HTMLHeadingElement>(loading)
   const handlePageChange = (page: number) => {
-    if (page >= 1 && reviewsData && reviewsData.pagination && page <= (reviewsData.pagination.total_pages || 0)) {
-      setCurrentPage(page)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    }
+    if (page === currentPage) return
+    requestFocus('scroll')
+    setCurrentPage(page)
   }
 
   if (status === 'loading' || loading) {
@@ -269,7 +267,7 @@ function MyReviewsPage() {
             <FaArrowLeft className="w-4 h-4 mr-2 transform group-hover:-translate-x-1 transition-transform duration-200" />
             <span className="font-medium">マイページに戻る</span>
           </Link>
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">投稿したレビュー</h1>
+          <h1 ref={heading} tabIndex={-1} className="text-4xl font-bold text-gray-900 mb-2 scroll-mt-4 focus:outline-hidden">投稿したレビュー</h1>
           <p className="text-gray-600 text-lg">あなたが投稿したレビューの一覧</p>
         </div>
 
@@ -449,42 +447,12 @@ function MyReviewsPage() {
           </div>
         )}
 
-        {/* ページネーション */}
-        {reviewsData && reviewsData.pagination && (reviewsData.pagination.total_pages || 0) > 1 && (
-          <div className="flex justify-center mt-12">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => handlePageChange(currentPage - 1)}
-                disabled={currentPage === 1}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <FaChevronLeft className="w-4 h-4" />
-                <span className="hidden sm:inline">前へ</span>
-              </button>
-
-              {Array.from({ length: reviewsData.pagination?.total_pages || 0 }, (_, i) => i + 1).map((page) => (
-                <button
-                  key={page}
-                  onClick={() => handlePageChange(page)}
-                  className={`px-4 py-2 rounded-xl font-medium transition-colors ${page === currentPage
-                      ? 'bg-green-500 text-white'
-                      : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'
-                    }`}
-                >
-                  {page}
-                </button>
-              ))}
-
-              <button
-                onClick={() => handlePageChange(currentPage + 1)}
-                disabled={currentPage === (reviewsData.pagination?.total_pages || 0)}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span className="hidden sm:inline">次へ</span>
-                <FaChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+        {reviewsData && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={reviewsData.pagination.total_pages}
+            onPageChange={handlePageChange}
+          />
         )}
       </div>
 

@@ -85,7 +85,6 @@ interface MypageData {
   }>
   ranking_position: {
     position: number
-    total_users: number
     user_reviews_count: number
   }
 }
@@ -122,9 +121,6 @@ export default function MyPage() {
       setLoading(true)
       setError(null)
       setErrorKind('auth')
-
-      // 🔥 一時的なエラーテスト用 - 削除する前にコメントアウトしてください
-      // throw new Error('認証エラーのテスト')
 
       const response = await mypageApi.getMypage()
       setMypageData(response.data)
@@ -175,15 +171,12 @@ export default function MyPage() {
 
   // 編集後のレビュー更新
   const handleReviewUpdated = (updatedReview: any) => {
-    if (mypageData) {
-      const updatedReviews = mypageData.user_reviews.map(review =>
+    setMypageData(current => current && {
+      ...current,
+      user_reviews: current.user_reviews.map(review =>
         review.id === updatedReview.id ? { ...review, ...updatedReview } : review
-      )
-      setMypageData({
-        ...mypageData,
-        user_reviews: updatedReviews
-      })
-    }
+      ),
+    })
     setIsEditModalOpen(false)
     setEditingReview(null)
   }
@@ -367,9 +360,6 @@ export default function MyPage() {
                     <div className="text-4xl font-bold text-amber-800 mb-1">
                       {mypageData.ranking_position.position}位
                     </div>
-                    {/* <div className="text-sm text-gray-600">
-                      全{mypageData.ranking_position.total_users}人中
-                    </div> */}
                   </div>
                 </div>
               )}
