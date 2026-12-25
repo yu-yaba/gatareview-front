@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo, type ReactNode } from 'react';
+import Link from 'next/link';
 import { isEmptyObject, validateReview, handleAjaxError } from '../../../_helpers/helpers';
 import { getReviewYearOptions } from '../../../_helpers/reviewYears';
 import { success } from '@/app/_helpers/notifications';
@@ -14,13 +15,8 @@ import Loading from '../../../_components/Loading';
 import ReviewSelectField from '../../../_components/ReviewSelectField';
 import { countCharacters, REVIEW_CONTENT_MAX_LENGTH } from '../../../_helpers/reviewContent';
 import { clearReviewDraft, keptReviewDraft, registerReviewForm } from '../../../_helpers/reviewDraft';
+import { getRecaptchaToken } from '../../../_helpers/recaptcha';
 import { FaArrowLeft, FaHeart, FaBookOpen, FaUser, FaUniversity, FaStar } from 'react-icons/fa';
-
-declare global {
-  interface Window {
-    grecaptcha: any;
-  }
-}
 
 const ReviewPage = () => {
   const params = useParams<{ id: string }>();
@@ -31,7 +27,9 @@ const ReviewPage = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingLecture, setIsLoadingLecture] = useState(!draft);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<ReactNode>(null);
   const [ratingValue, setRatingValue] = useState(draft?.review.rating ?? 3);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
   const router = useRouter();
   const lectureRequest = useRef<AbortController | null>(null);
   const cancelLecture = useCallback(() => lectureRequest.current?.abort(), []);
@@ -134,7 +132,8 @@ const ReviewPage = () => {
       } catch (error) {
         if (controller.signal.aborted) return;
         handleAjaxError("授業の取得に失敗しました");
-        router.push('/reviews/new');
+        // push だと、「戻る」でこの画面に戻り、また失敗して移動するのを繰り返す
+        router.replace('/reviews/new');
       } finally {
         if (!controller.signal.aborted) setIsLoadingLecture(false);
       }
@@ -250,6 +249,14 @@ const ReviewPage = () => {
         handleAjaxError("権限がありません");
       } else if (status === 429) {
         handleAjaxError(errorData?.error || "リクエストが多すぎます。しばらく待ってから再試行してください");
+      } else if (error.request && (!status || status >= 500)) {
+        // 応答だけが届かず、投稿は保存されていることがある。匿名の投稿は、押し直すと2件になる。
+        // 同じタブで授業のページへ移ると入力した内容が消えるため、別のタブで開く
+        setSubmitError(<>
+          投稿できたか確認できませんでした。もう一度押すと、同じレビューが2件になることがあります。先に
+          <Link href={`/lectures/${lecture.id}`} target="_blank" rel="noopener" className="font-bold underline">授業のページ（新しいタブ）</Link>
+          で、投稿が表示されていないか確認してください。入力した内容は残っています。
+        </>);
       } else {
         handleAjaxError("レビューの登録に失敗しました");
       }
@@ -263,28 +270,27 @@ const ReviewPage = () => {
     const errors = validateReview(review);
     if (!isEmptyObject(errors)) {
       setFormErrors(errors);
-    } else {
-      setFormErrors({});
-      if (!window.grecaptcha) {
-        setFormErrors({ recaptcha: 'reCAPTCHAが読み込まれていません。ページをリロードしてください。' });
-        return;
-      }
-      const request = beginMutation();
-      if (!request) return;
-      setIsLoading(true);
-      try {
-        const SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!;
-        const token = await window.grecaptcha.execute(SITE_KEY, { action: 'submit' });
-        if (request.signal.aborted) return;
-        await addReview(review, token, request);
-      } catch (error) {
-        if (request.signal.aborted) return;
-        handleAjaxError("reCAPTCHAの取得に失敗しました");
-        setFormErrors({ recaptcha: 'reCAPTCHAの検証に失敗しました。' });
-      } finally {
-        request.finish();
-        if (!request.signal.aborted) setIsLoading(false);
-      }
+      // 検証しているのはコメントだけ。直す欄へ移動し、読み上げでも理由が伝わるようにする
+      contentRef.current?.focus();
+      return;
+    }
+    setFormErrors({});
+    setSubmitError(null);
+    const request = beginMutation();
+    if (!request) return;
+    setIsLoading(true);
+    try {
+      const token = await getRecaptchaToken();
+      if (request.signal.aborted) return;
+      await addReview(review, token, request);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      setSubmitError(
+        '自動投稿を防ぐための確認（reCAPTCHA）に接続できず、投稿できませんでした。通信状態と、広告ブロックなどの設定を確認して、もう一度お試しください。入力した内容は残っています。',
+      );
+    } finally {
+      request.finish();
+      if (!request.signal.aborted) setIsLoading(false);
     }
   }, [review, addReview, beginMutation]);
 
@@ -355,9 +361,10 @@ const ReviewPage = () => {
                         key={star}
                         type="button"
                         onClick={() => starOnChange(star)}
-                        className={`p-2 transition-all duration-300 transform hover:scale-125 focus:outline-hidden focus:scale-125 ${star <= ratingValue ? 'text-yellow-300' : 'text-gray-300'
+                        className={`p-2 rounded-full transition-all duration-300 transform hover:scale-125 focus:outline-hidden focus:scale-125 focus-visible:ring-2 focus-visible:ring-green-600 ${star <= ratingValue ? 'text-yellow-300' : 'text-gray-300'
                           }`}
                         aria-label={`${star}つ星を選択`}
+                        aria-pressed={star === ratingValue}
                       >
                         <FaStar className="w-8 h-8 drop-shadow-xs" />
                       </button>
@@ -398,6 +405,7 @@ const ReviewPage = () => {
                   </span>
                 </p>
                 <textarea
+                  ref={contentRef}
                   cols={30}
                   rows={6}
                   id="content"
@@ -424,6 +432,12 @@ const ReviewPage = () => {
               <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
                 ログインの有効期限が切れました。このまま投稿すると、ログインなしの投稿になります。ログインして投稿する場合は、先にコメントをコピーしてから、ログインし直してください。
                 {draft.submitting && '送信の途中だったため、投稿が済んでいる可能性があります。もう一度投稿する前に、授業詳細で確認してください。'}
+              </p>
+            )}
+
+            {submitError && (
+              <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
+                {submitError}
               </p>
             )}
 
