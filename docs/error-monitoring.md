@@ -25,7 +25,7 @@ UptimeRobot Freeでトップページと、DBを読み取る公開APIを5分間�
 
 ## 検証・停止
 
-`npm run verify`、`npm run build`、`npm run e2e:security`を実行する。`test:monitoring`は実際のSDKの送信処理にテスト値を渡し、機密情報が残らないことを検証する。反映後はテスト用ブラウザ内だけでエラーを発生させ、Sentryの受信とメール通知を確認する。
+`npm run verify`、`npm run build`、`npm run e2e:security`を実行する。`tests/unit/monitoring.test.cjs`は実際のSDKの送信処理にテスト値を渡し、機密情報が残らないことを検証する。反映後はテスト用ブラウザ内だけでエラーを発生させ、Sentryの受信とメール通知を確認する。
 
 停止する場合はProductionの`NEXT_PUBLIC_SENTRY_DSN`を外して再デプロイする。UptimeRobotは対象の2監視をpauseする。
 
