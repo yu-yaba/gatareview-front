@@ -129,7 +129,7 @@ npm run e2e
 
 ## Playwright E2E
 
-Playwright は `@playwright/test` で導入済みです。設定ファイルは [playwright.config.ts](/Users/kawaiyuya/Desktop/gatareview/gatareview-front/playwright.config.ts)、スモークテストは [tests/e2e/review-access.smoke.spec.ts](/Users/kawaiyuya/Desktop/gatareview/gatareview-front/tests/e2e/review-access.smoke.spec.ts) にあります。
+Playwright は `@playwright/test` で導入済みです。設定ファイルは [playwright.config.ts](./playwright.config.ts)、スモークテストは [tests/e2e/review-access.smoke.spec.ts](./tests/e2e/review-access.smoke.spec.ts) にあります。
 
 基本手順:
 

@@ -28,6 +28,14 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
       },
     },
+    {
+      // iPhone の Safari と同じ描画エンジン（WebKit）で、主な操作だけを確認する。
+      name: "iphone",
+      testMatch: "iphone.spec.ts",
+      use: {
+        ...devices["iPhone 15"],
+      },
+    },
   ],
   ...(shouldStartLocalServer
     ? {
