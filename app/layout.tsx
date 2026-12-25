@@ -128,7 +128,6 @@ export const metadata: Metadata = {
   },
   category: 'education',
   classification: 'education',
-  referrer: 'origin-when-cross-origin',
 }
 
 // 全ページ共通の構造化データ（サイトと運営者）。パンくず・FAQ はページごとに出す。

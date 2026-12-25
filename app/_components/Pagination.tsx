@@ -1,72 +1,45 @@
-import PropTypes from 'prop-types';
-import { useState } from 'react';
-
-const MAX_PAGE_NUMBERS = 3;
-const MAX_PAGES = 100;
+import { FaChevronLeft, FaChevronRight } from 'react-icons/fa'
 
 interface PaginationProps {
-  currentPage: number;
-  setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
+  currentPage: number
+  totalPages: number
+  onPageChange: (page: number) => void
 }
 
-const Pagination: React.FC<PaginationProps> = ({
-  currentPage,
-  setCurrentPage
-}) => {
-  // 3以上の時は現在のページから2ページ前を下限とする
-  const lowerLimit = currentPage < 3 ? 1 : currentPage - 2;
-  // 上限は下限+2ページとするが、上限が100を超える場合は100とする
-  const upperLimit =
-    lowerLimit + MAX_PAGE_NUMBERS - 1 > MAX_PAGES
-      ? MAX_PAGES
-      : lowerLimit + MAX_PAGE_NUMBERS - 1;
+const base = 'flex h-11 min-w-10 items-center justify-center rounded-xl border px-2 text-sm font-bold transition-colors sm:min-w-12'
+const idle = `${base} border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50`
 
+// 両端と、いまのページの前後だけを並べる（ページ数が増えても、スマホの幅に収まるようにする）
+export default function Pagination({ currentPage, totalPages, onPageChange }: PaginationProps) {
+  if (totalPages <= 1) return null
 
-  // 前のページボタンの関数、max関数で1以下にならないようにする
-  const handlePrevious = () => {
-    setCurrentPage((prev) => Math.max(prev - 1, 1));
-  };
-  // 次のページボタンの関数、min関数で100以上にならないようにする
-  const handleNext = () => {
-    setCurrentPage((prev) => Math.min(prev + 1, MAX_PAGES));
-  };
-
-  const handleSetPage = (page: number) => {
-    setCurrentPage(page);
-  };
-
-  const normalStyle = 'border-none rounded-sm p-3 mx-2 text-center inline-block text-green-600 font-bold text-lg shadow-md hover:bg-green-200 hover:text-green-600 transform hover:scale-105 cursor-pointer'
-  const activeStyle = `${normalStyle} bg-green-600 text-white`
+  const pages = Array.from({ length: totalPages }, (_, index) => index + 1)
+    .filter(page => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1)
 
   return (
-    <div>
-      <button onClick={handlePrevious} className={normalStyle}>
-        {"<<"}
+    <nav aria-label="ページ送り" className="mt-8 mb-6 flex flex-wrap items-center justify-center gap-1 sm:gap-2">
+      <button type="button" onClick={() => onPageChange(currentPage - 1)} disabled={currentPage <= 1} className={idle}>
+        <FaChevronLeft className="h-4 w-4 sm:mr-1" aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only">前へ</span>
       </button>
-      {/* 3つの配列を展開する アンダースコアは引数だが、使われていない変数 */}
-
-      {[...Array(upperLimit - lowerLimit + 1)].map((_, index) => {
-        const pageNumber = lowerLimit + index;
-        return (
-          <button
-            type="button"
-            key={pageNumber}
-            onClick={() => handleSetPage(pageNumber)}
-            disabled={pageNumber === currentPage}
-            className={pageNumber === currentPage ? activeStyle : normalStyle}
-          >
-            {pageNumber}
-          </button>
-        );
-      })}
-      <button type="button" onClick={handleNext} disabled={currentPage === MAX_PAGES}
-        className={normalStyle}
-      >
-        {">>"}
+      {pages.flatMap((page, index) => [
+        index > 0 && page - pages[index - 1] > 1 && (
+          <span key={`gap-${page}`} className="px-0.5 text-gray-500" aria-hidden="true">…</span>
+        ),
+        <button
+          key={page}
+          type="button"
+          onClick={() => onPageChange(page)}
+          aria-current={page === currentPage ? 'page' : undefined}
+          className={page === currentPage ? `${base} border-green-700 bg-green-700 text-white` : idle}
+        >
+          {page}
+        </button>,
+      ])}
+      <button type="button" onClick={() => onPageChange(currentPage + 1)} disabled={currentPage >= totalPages} className={idle}>
+        <span className="sr-only sm:not-sr-only">次へ</span>
+        <FaChevronRight className="h-4 w-4 sm:ml-1" aria-hidden="true" />
       </button>
-    </div>
-  );
-};
-
-export default Pagination;
-
+    </nav>
+  )
+}

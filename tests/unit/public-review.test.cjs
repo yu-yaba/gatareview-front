@@ -10,7 +10,7 @@ const {
 const legacyReview = {
   id: 1, rating: 4.5, content: '本文', lecture_id: '10', textbook: '必要', attendance: 'なし', grading_type: 'テストのみ',
   content_difficulty: '普通', content_quality: '良い', period_year: '2026', period_term: '1ターム',
-  created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', thanks_count: 2,
+  created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', thanks_count: 2, thanked: true,
   user_id: 901, user: { id: 901, name: 'PRIVATE_NAME', avatar_url: 'https://example.invalid/PRIVATE_AVATAR' },
   email: 'private@example.invalid', internal_note: 'PRIVATE_FIELD',
 };
@@ -19,7 +19,7 @@ test('only whitelisted review fields and is_own leave the server', () => {
   const review = toPublicReview(legacyReview, false);
   assert.deepEqual(Object.keys(review).sort(), [
     'attendance', 'content', 'content_difficulty', 'content_quality', 'grading_type', 'id', 'is_own',
-    'lecture_id', 'period_term', 'period_year', 'rating', 'textbook', 'thanks_count',
+    'lecture_id', 'period_term', 'period_year', 'rating', 'textbook', 'thanked', 'thanks_count',
   ]);
   assert.doesNotMatch(JSON.stringify(review), /PRIVATE|user_id|avatar_url|"user"|created_at|updated_at/);
 });

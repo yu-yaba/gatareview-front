@@ -192,7 +192,6 @@ const mypageResponse = {
   ],
   ranking_position: {
     position: 10,
-    total_users: 100,
     user_reviews_count: 1,
   },
 };

@@ -6,20 +6,9 @@ import LectureDetailClient from './LectureDetailClient';
 import LectureSummary from './LectureSummary';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
 import { authOptions } from '@/app/_helpers/authOptions';
+import { averageRating } from '@/app/_helpers/averageRating';
 import { getLectureForPage, getLectureReviewsForPage } from '@/app/_helpers/serverLectureApi';
-import type { ReviewSchema } from '@/app/_types/ReviewSchema';
 import { getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
-
-function calculateAverageRating(reviews: ReviewSchema[]) {
-  if (reviews.length === 0) {
-    return '0.0';
-  }
-
-  const averageRating =
-    reviews.reduce((total, review) => total + review.rating, 0) / reviews.length;
-
-  return averageRating.toFixed(1);
-}
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -89,13 +78,13 @@ async function LectureWithReviews({ id, lecture, backendToken, viewerUserId }: {
 
   return (
     <LectureDetailClient
-      key={`${lecture.id}:${reviewViewerKey}`}
+      key={`${lecture.id}:${reviewViewerKey}:${reviewsError ? 'failed' : 'loaded'}`}
       initialViewerKey={reviewViewerKey}
       lecture={lecture}
       lectureId={lecture.id}
       initialReviews={reviews}
       initialAccess={access}
-      initialAvgRating={calculateAverageRating(reviews)}
+      initialAvgRating={averageRating(reviews)}
       initialReviewsError={reviewsError}
     />
   );

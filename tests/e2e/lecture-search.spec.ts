@@ -33,8 +33,8 @@ test('ホームの検索条件をURLで渡し、結果をブラウザから重�
   let browserReads = 0
   await page.route('**/api/public/lectures?**', route => { browserReads++; return route.abort() })
   await page.goto('/')
-  await page.getByPlaceholder('授業名、教授名、学部名で検索...').fill('ホーム検索')
-  await page.getByPlaceholder('授業名、教授名、学部名で検索...').press('Enter')
+  await page.getByPlaceholder('授業名、教授名で検索...').fill('ホーム検索')
+  await page.getByPlaceholder('授業名、教授名で検索...').press('Enter')
   await expect(page.getByRole('heading', { name: 'ホーム検索の授業', exact: true })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('search')).toBe('ホーム検索')
   expect(browserReads).toBe(0)
@@ -105,6 +105,15 @@ test('失敗した検索を同じ条件で再試行できる', async ({ page }) 
   await expect(page.getByRole('heading', { name: '復旧した授業', exact: true })).toBeVisible()
 })
 
+test('最初の取得に失敗しても、ヘッダーから同じ一覧を開き直すと結果を表示する', async ({ page }) => {
+  await list(page, 'page=1', '未使用', 1, 503)
+  await page.goto('/lectures')
+  await expect(page.getByRole('heading', { name: '授業を取得できませんでした' })).toBeVisible()
+  await list(page, 'page=1', '復旧した授業')
+  await page.getByRole('banner').getByRole('link', { name: 'レビューする' }).click()
+  await expect(page.getByRole('heading', { name: '復旧した授業', exact: true })).toBeVisible()
+})
+
 test('遅い検索の途中で戻っても、後から届いた結果で上書きしない', async ({ page }) => {
   const query = new URLSearchParams({ page: '1', search: '遅い検索' })
   await list(page, query.toString(), '遅れて届く授業', 1, 200, 1200)
@@ -171,4 +180,37 @@ test('全詳細条件を変えて詳細から戻っても条件と表示内容�
   await visitDetailAndReturn(page, '詳細条件で絞った授業', params)
   await page.getByRole('button', { name: '詳細検索', exact: true }).click()
   for (const [id, value] of Object.entries(fields)) await expect(page.locator('#' + id)).toHaveValue(value)
+})
+
+test('適用中の詳細条件を結果の上に表示し、1つずつ外せる', async ({ page }) => {
+  const params = new URLSearchParams({ textbook: '必要', attendance: 'なし' })
+  await list(page, publicLectureQuery(params), '詳細条件の授業')
+  await page.goto(`/lectures?${params}`)
+  const applied = page.getByRole('list', { name: '適用中の詳細条件' })
+  await expect(applied.getByRole('button')).toHaveText([/教科書: 必要/, /出席確認: なし/])
+
+  params.delete('attendance')
+  await list(page, publicLectureQuery(params), '教科書だけの授業')
+  await applied.getByRole('button', { name: /出席確認: なし/ }).click()
+  await expect(page.getByRole('heading', { name: '教科書だけの授業', exact: true })).toBeVisible()
+  await expect(applied.getByRole('button')).toHaveText([/教科書: 必要/])
+  await expect(page).toHaveURL(url => url.searchParams.get('textbook') === '必要' && !url.searchParams.has('attendance'))
+})
+
+test('検索とページ移動の後は、結果の先頭にフォーカスが移る', async ({ page }) => {
+  const query = new URLSearchParams({ page: '1', search: '移動' })
+  await list(page, query.toString(), '1ページ目の授業')
+  await page.goto('/lectures')
+  await page.getByPlaceholder('授業・教授').fill('移動')
+  await page.getByPlaceholder('授業・教授').press('Enter')
+  await expect(page.getByRole('heading', { name: '1ページ目の授業', exact: true })).toBeVisible()
+  const focused = page.locator(':focus')
+  await expect(focused).toContainText('件の授業が見つかりました')
+
+  query.set('page', '2')
+  await list(page, query.toString(), '2ページ目の授業', 2)
+  await page.getByRole('navigation', { name: 'ページ送り' }).getByRole('button', { name: '次へ' }).click()
+  await expect(page.getByRole('heading', { name: '2ページ目の授業', exact: true })).toBeVisible()
+  await expect(focused).toContainText('2 / 2 ページ')
+  await expect(focused).toBeInViewport()
 })

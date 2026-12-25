@@ -3,14 +3,18 @@ import { Suspense, useEffect, useRef, useState, useCallback, useMemo } from 'rea
 import StarRating from '@/app/_components/StarRating'
 import { publicLectureQuery, LECTURE_LIST_CACHE_SECONDS, type LectureSearchResponse } from '../_helpers/lectureSearch';
 import Link from "next/link";
+import { readStorage, removeStorage } from '../_helpers/browserStorage';
 import { handleAjaxError } from '../_helpers/helpers';
 import { isImeComposing } from '../_helpers/keyboard';
 import { readPageNumber } from '../_helpers/pagination';
 import { getReviewYearOptions } from '../_helpers/reviewYears';
+import LinkPending from '../_components/LinkPending';
 import Loading from '../_components/Loading';
-import { FaSearch, FaBook, FaUser, FaUniversity, FaStar, FaFilter, FaGraduationCap, FaBookOpen, FaChevronDown, FaChevronUp, FaCalendarAlt, FaClock, FaClipboardList, FaChartLine } from 'react-icons/fa';
+import { FaSearch, FaBook, FaUser, FaUniversity, FaStar, FaFilter, FaGraduationCap, FaBookOpen, FaChevronDown, FaChevronUp, FaCalendarAlt, FaClock, FaClipboardList, FaChartLine, FaTimes } from 'react-icons/fa';
 import { useSearchParams, usePathname } from 'next/navigation';
 import AffiliateSlot from '../_components/AffiliateSlot';
+import Pagination from '../_components/Pagination';
+import { useFocusAfterLoad } from '../_hooks/useFocusAfterLoad';
 
 interface PaginationInfo {
   current_page: number;
@@ -104,8 +108,13 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
     total_count: 0,
     per_page: 20
   });
-  const [isLoading, setIsLoading] = useState(false);
-  const [isInitialized, setIsInitialized] = useState(initialData !== null);
+  // サーバーで一覧を取得できなかったときは、取得し直すまで「見つかりません」と表示しない
+  const [isLoading, setIsLoading] = useState(initialData === null);
+  const { target: resultsTop, requestFocus } = useFocusAfterLoad<HTMLDivElement>(isLoading);
+  // 取得に失敗した検索のページ番号。前の検索の結果を新しい条件の結果に見せないよう、一覧の代わりにエラーを出す
+  const [failedPage, setFailedPage] = useState<number | null>(null);
+  // この画面が反映済みのURLの条件。リンクでの移動（条件なしの /lectures など）と区別する
+  const appliedQuery = useRef(searchParams.toString());
   const reviewYearOptions = useMemo(() => getReviewYearOptions(), []);
 
   // URLパラメータを更新する関数
@@ -124,6 +133,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
     const search = current.toString();
     const query = search ? `?${search}` : '';
     const nextURL = `${pathname}${query}`;
+    appliedQuery.current = search;
     if (nextURL !== window.location.pathname + window.location.search) {
       window.history.pushState(null, '', nextURL);
     }
@@ -135,17 +145,9 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
       return searchParams.get(key) || defaultValue.toString();
     };
 
-    // sessionStorageから値を取得する関数（クライアントサイドでのみ実行）
-    const getSessionStorageValue = (key: string, fallback: string = '') => {
-      if (typeof window !== 'undefined') {
-        return sessionStorage.getItem(key) || fallback;
-      }
-      return fallback;
-    };
-
     // URLパラメータがない場合はsessionStorageから取得
-    const searchWord = getParam('search') || getSessionStorageValue('searchWord');
-    const selectedFaculty = getParam('faculty') || getSessionStorageValue('selectedFaculty');
+    const searchWord = getParam('search') || readStorage('sessionStorage', 'searchWord') || '';
+    const selectedFaculty = getParam('faculty') || readStorage('sessionStorage', 'selectedFaculty') || '';
 
     return {
       searchWord,
@@ -181,6 +183,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
     pendingRequest.current = controller;
     try {
       setIsLoading(true);
+      setFailedPage(null);
 
       const params = new URLSearchParams();
       params.append('page', page.toString());
@@ -222,7 +225,9 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
       setPaginationInfo(data.pagination);
       setCurrentPage(page);
     } catch (error) {
-      if (!controller.signal.aborted) handleAjaxError("授業の取得に失敗しました");
+      if (controller.signal.aborted) return;
+      setFailedPage(page);
+      handleAjaxError("授業の取得に失敗しました");
     } finally {
       if (pendingRequest.current === controller) setIsLoading(false);
     }
@@ -286,8 +291,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
         publicLectureQuery(restoredParams) === publicLectureQuery(serverParams);
     } catch { /* Invalid inputs follow the normal request/error path. */ }
     let initialTimer: ReturnType<typeof setTimeout> | undefined;
-    if (useInitialData) setIsInitialized(true);
-    else initialTimer = setTimeout(() => {
+    if (!useInitialData) initialTimer = setTimeout(() => {
       fetchLectures(initialState.currentPage, {
         searchWord: initialState.searchWord,
         selectedFaculty: initialState.selectedFaculty,
@@ -300,45 +304,67 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
         contentDifficulty: initialState.contentDifficulty,
         contentQuality: initialState.contentQuality
       });
-      setIsInitialized(true);
     }, 0);
 
     // sessionStorageをクリア（一度使用したら削除）
-    if (typeof window !== 'undefined') {
-      sessionStorage.removeItem('searchWord');
-      sessionStorage.removeItem('selectedFaculty');
-    }
+    removeStorage('sessionStorage', 'searchWord');
+    removeStorage('sessionStorage', 'selectedFaculty');
     return () => { if (initialTimer !== undefined) clearTimeout(initialTimer); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => pendingRequest.current?.abort(), []);
 
+  // URLの条件を入力欄と確定済みの条件へ反映し、取得に使う条件を返す
+  const applyURLConditions = useCallback((params: URLSearchParams) => {
+    appliedQuery.current = params.toString();
+    const value = (key: string) => params.get(key) || '';
+    const state = {
+      searchWord: value('search'), selectedFaculty: value('faculty'), sortType: value('sort') || 'newest',
+      periodYear: value('period_year'), periodTerm: value('period_term'), textbook: value('textbook'),
+      attendance: value('attendance'), gradingType: value('grading_type'),
+      contentDifficulty: value('content_difficulty'), contentQuality: value('content_quality'),
+    };
+    setTempSearchWord(state.searchWord); setConfirmedSearchWord(state.searchWord);
+    setTempSelectedFaculty(state.selectedFaculty); setConfirmedSelectedFaculty(state.selectedFaculty);
+    setTempSortType(state.sortType); setConfirmedSortType(state.sortType);
+    setTempPeriodYear(state.periodYear); setConfirmedPeriodYear(state.periodYear);
+    setTempPeriodTerm(state.periodTerm); setConfirmedPeriodTerm(state.periodTerm);
+    setTempTextbook(state.textbook); setConfirmedTextbook(state.textbook);
+    setTempAttendance(state.attendance); setConfirmedAttendance(state.attendance);
+    setTempGradingType(state.gradingType); setConfirmedGradingType(state.gradingType);
+    setTempContentDifficulty(state.contentDifficulty); setConfirmedContentDifficulty(state.contentDifficulty);
+    setTempContentQuality(state.contentQuality); setConfirmedContentQuality(state.contentQuality);
+    setShowDetailedSearch(value('detailed') === 'true');
+    return state;
+  }, []);
+
   useEffect(() => {
     const restoreHistory = () => {
       const params = new URLSearchParams(window.location.search);
-      const value = (key: string) => params.get(key) || '';
-      const state = {
-        searchWord: value('search'), selectedFaculty: value('faculty'), sortType: value('sort') || 'newest',
-        periodYear: value('period_year'), periodTerm: value('period_term'), textbook: value('textbook'),
-        attendance: value('attendance'), gradingType: value('grading_type'),
-        contentDifficulty: value('content_difficulty'), contentQuality: value('content_quality'),
-      };
-      setTempSearchWord(state.searchWord); setConfirmedSearchWord(state.searchWord);
-      setTempSelectedFaculty(state.selectedFaculty); setConfirmedSelectedFaculty(state.selectedFaculty);
-      setTempSortType(state.sortType); setConfirmedSortType(state.sortType);
-      setTempPeriodYear(state.periodYear); setConfirmedPeriodYear(state.periodYear);
-      setTempPeriodTerm(state.periodTerm); setConfirmedPeriodTerm(state.periodTerm);
-      setTempTextbook(state.textbook); setConfirmedTextbook(state.textbook);
-      setTempAttendance(state.attendance); setConfirmedAttendance(state.attendance);
-      setTempGradingType(state.gradingType); setConfirmedGradingType(state.gradingType);
-      setTempContentDifficulty(state.contentDifficulty); setConfirmedContentDifficulty(state.contentDifficulty);
-      setTempContentQuality(state.contentQuality); setConfirmedContentQuality(state.contentQuality);
-      setShowDetailedSearch(value('detailed') === 'true');
-      fetchLectures(readPageNumber(params.get('page')), state);
+      fetchLectures(readPageNumber(params.get('page')), applyURLConditions(params));
     };
     window.addEventListener('popstate', restoreHistory);
     return () => window.removeEventListener('popstate', restoreHistory);
-  }, [fetchLectures]);
+  }, [fetchLectures, applyURLConditions]);
+
+  // 検索後のURLは pushState で書き換えるため、ヘッダーの「レビューする」などで最初に開いたURLへ
+  // 戻っても、この画面は作り直されない。自分で変えていないURLになったら、その条件の一覧を表示する。
+  useEffect(() => {
+    const query = searchParams.toString();
+    // 連続した移動の途中の値や、反映済みの条件（自分の検索・戻る進む）では何もしない
+    if (query === appliedQuery.current || query !== new URLSearchParams(window.location.search).toString()) return;
+    const params = new URLSearchParams(query);
+    fetchLectures(readPageNumber(params.get('page')), applyURLConditions(params));
+  }, [searchParams, fetchLectures, applyURLConditions]);
+
+  // 開いているURLと同じリンクを押すと、画面は作り直されず、サーバーが取り直した一覧だけが届く。
+  // エラーの表示中は、それを「もう一度見たい」という操作とみなして取得し直す。
+  const renderedAt = useRef(generatedAt);
+  useEffect(() => {
+    if (renderedAt.current === generatedAt) return;
+    renderedAt.current = generatedAt;
+    if (failedPage !== null) fetchLectures(failedPage);
+  }, [generatedAt, failedPage, fetchLectures]);
 
   // 検索ワード変更時のハンドラー（一時的な状態のみ更新）
   const handleSearchWordChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -366,6 +392,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
 
     setCurrentPage(1);
     setShowDetailedSearch(false);
+    requestFocus('focus');
 
     // 直接API呼び出し
     fetchLectures(1, {
@@ -396,7 +423,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
       content_quality: tempContentQuality,
       detailed: 'false'
     });
-  }, [tempSearchWord, tempSelectedFaculty, tempSortType, tempPeriodYear, tempPeriodTerm, tempTextbook, tempAttendance, tempGradingType, tempContentDifficulty, tempContentQuality, updateURL, fetchLectures]);
+  }, [tempSearchWord, tempSelectedFaculty, tempSortType, tempPeriodYear, tempPeriodTerm, tempTextbook, tempAttendance, tempGradingType, tempContentDifficulty, tempContentQuality, updateURL, fetchLectures, requestFocus]);
 
   // エンターキー押下時のハンドラー
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -406,23 +433,11 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
     }
   }, [handleSearch]);
 
-  // ページ移動後は結果一覧の先頭を表示する（読み込み中は一覧が消えるので完了後に移動）
-  const resultsTop = useRef<HTMLDivElement>(null);
-  const scrollToResults = useRef(false);
-  useEffect(() => {
-    if (isLoading || !scrollToResults.current) return;
-    scrollToResults.current = false;
-    resultsTop.current?.scrollIntoView({ block: 'start' });
-    // ページ番号のボタンは読み込み中に消えるため、フォーカスを結果の先頭へ移す
-    resultsTop.current?.focus({ preventScroll: true });
-  }, [isLoading]);
-
-
   // ページ変更ハンドラー（確定済み状態を使用）
   const handlePageChange = useCallback((page: number) => {
     if (page >= 1 && page <= paginationInfo.total_pages) {
       setCurrentPage(page);
-      scrollToResults.current = true;
+      requestFocus('scroll');
       window.scrollTo({ top: 0 });
 
       updateURL({
@@ -442,7 +457,28 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
 
       fetchLectures(page);
     }
-  }, [paginationInfo.total_pages, confirmedSearchWord, confirmedSelectedFaculty, confirmedSortType, confirmedPeriodYear, confirmedPeriodTerm, confirmedTextbook, confirmedAttendance, confirmedGradingType, confirmedContentDifficulty, confirmedContentQuality, showDetailedSearch, updateURL, fetchLectures]);
+  }, [paginationInfo.total_pages, confirmedSearchWord, confirmedSelectedFaculty, confirmedSortType, confirmedPeriodYear, confirmedPeriodTerm, confirmedTextbook, confirmedAttendance, confirmedGradingType, confirmedContentDifficulty, confirmedContentQuality, showDetailedSearch, updateURL, fetchLectures, requestFocus]);
+
+  // 詳細検索の欄は検索すると閉じるので、効いている条件を結果の上に並べ、1つずつ外せるようにする
+  const appliedDetails = ([
+    ['period_year', '授業を受けた年', confirmedPeriodYear],
+    ['period_term', '開講期間', confirmedPeriodTerm],
+    ['textbook', '教科書', confirmedTextbook],
+    ['attendance', '出席確認', confirmedAttendance],
+    ['grading_type', '採点方法', confirmedGradingType],
+    ['content_difficulty', '単位取得難易度', confirmedContentDifficulty],
+    ['content_quality', '内容充実度', confirmedContentQuality],
+  ] as const).filter(([, , value]) => value);
+
+  const removeDetail = (key: SearchParamKey) => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete(key);
+    params.delete('page');
+    const query = params.toString();
+    window.history.pushState(null, '', query ? `${pathname}?${query}` : pathname);
+    requestFocus('focus');
+    fetchLectures(1, applyURLConditions(params));
+  };
 
   // 選択変更ハンドラー（一時的な状態のみ更新）
   const handleSelectChange = useCallback((setStateFunc: React.Dispatch<React.SetStateAction<string>>) =>
@@ -465,87 +501,20 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
   const isPastLastPage = fetchedLectures.length === 0 && paginationInfo.total_count > 0 &&
     paginationInfo.current_page > paginationInfo.total_pages;
 
-  // ページネーション要素をメモ化
-  const paginationElements = useMemo(() => {
-    if (paginationInfo.total_pages <= 1) return null;
-
-    const pages = [];
-    const current = paginationInfo.current_page;
-    const total = paginationInfo.total_pages;
-
-    // ページ番号（表示範囲を狭く）
-    let startPage = Math.max(1, current - 1);
-    let endPage = Math.min(total, current + 1);
-
-    // 最初のページが範囲外の場合のみ表示
-    if (startPage > 1) {
-      pages.push(
-        <button
-          key={1}
-          onClick={() => handlePageChange(1)}
-          className="flex items-center justify-center w-16 h-12 text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 hover:border-gray-300 transition-all duration-200 shadow-xs hover:shadow-md"
-        >
-          1
-        </button>
-      );
-      if (startPage > 2) {
-        pages.push(<span key="ellipsis1" className="flex items-center justify-center w-12 h-12 text-gray-400 text-sm">...</span>);
-      }
-    }
-
-    // メインのページ番号
-    for (let i = startPage; i <= endPage; i++) {
-      pages.push(
-        <button
-          key={i}
-          onClick={() => handlePageChange(i)}
-          className={`flex items-center justify-center w-16 h-12 text-sm font-bold rounded-xl transition-all duration-200 shadow-xs hover:shadow-md ${i === current
-            ? 'text-white bg-linear-to-r from-[#1DBE67] to-[#15A85A] border border-[#1DBE67] shadow-[#1DBE67]/20'
-            : 'text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 hover:border-gray-300'
-            }`}
-        >
-          {i}
-        </button>
-      );
-    }
-
-    // 最後のページが範囲外の場合のみ表示
-    if (endPage < total) {
-      if (endPage < total - 1) {
-        pages.push(<span key="ellipsis2" className="flex items-center justify-center w-12 h-12 text-gray-400 text-sm">...</span>);
-      }
-      pages.push(
-        <button
-          key={total}
-          onClick={() => handlePageChange(total)}
-          className="flex items-center justify-center w-16 h-12 text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 hover:border-gray-300 transition-all duration-200 shadow-xs hover:shadow-md"
-        >
-          {total}
-        </button>
-      );
-    }
-
-    return (
-      <div className="flex justify-center items-center mt-8 mb-6 px-4">
-        <div className="flex items-center gap-3 overflow-x-auto pb-2">
-          {pages}
-        </div>
-      </div>
-    );
-  }, [paginationInfo.current_page, paginationInfo.total_pages, handlePageChange]);
-
   // 講義リストをメモ化
   const lectureElements = useMemo(() => {
     return fetchedLectures.map((lecture) => (
-      <Link href={`/lectures/${lecture.id}`} key={lecture.id} className="block w-full">
-        <div className="mx-auto mb-4 p-4 md:p-5 lg:p-6 rounded-2xl md:rounded-3xl bg-white border border shadow-md w-full max-w-xs sm:max-w-md md:max-w-2xl lg:max-w-4xl xl:max-w-5xl hover:bg-green-100 hover:border hover:border-green-400 transform hover:scale-105 transition duration-150">
+      // 先読みすると、一覧を1画面見るだけで授業の数だけAPIを呼び、回数制限（429）に近づく
+      <Link href={`/lectures/${lecture.id}`} prefetch={false} key={lecture.id} className="block w-full">
+        <div className="relative mx-auto mb-4 p-4 md:p-5 lg:p-6 rounded-2xl md:rounded-3xl bg-white border border shadow-md w-full max-w-xs sm:max-w-md md:max-w-2xl lg:max-w-4xl xl:max-w-5xl hover:bg-green-100 hover:border hover:border-green-400 transform hover:scale-105 transition duration-150">
+          <LinkPending />
           {/* メインコンテンツ */}
           <div className="flex flex-col md:flex-row md:items-center">
             {/* タイトルセクション */}
             <div className="w-full md:w-5/12 lg:w-5/12 mb-4 md:mb-0 md:pr-4">
-              <h1 className="font-extrabold text-xl sm:text-xl lg:text-2xl text-center md:text-left text-gray-800 leading-tight">
+              <h2 className="font-extrabold text-xl sm:text-xl lg:text-2xl text-center md:text-left text-gray-800 leading-tight">
                 {lecture.title}
-              </h1>
+              </h2>
             </div>
 
             {/* 詳細情報セクション */}
@@ -570,9 +539,9 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                   <div className="flex items-center space-x-2">
                     {lecture.review_count > 0 ? (
                       <>
-                        <h2 className="text-xl text-yellow-500 font-bold">
+                        <p className="text-xl text-yellow-500 font-bold">
                           {lecture.avg_rating.toFixed(1)}
-                        </h2>
+                        </p>
                         <StarRating
                           value={lecture.avg_rating}
                           size={16}
@@ -586,9 +555,9 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                       </>
                     ) : (
                       <>
-                        <h2 className="text-lg text-gray-400 font-medium">
+                        <p className="text-lg text-gray-400 font-medium">
                           未評価
-                        </h2>
+                        </p>
                         <StarRating
                           value={0}
                           size={16}
@@ -613,8 +582,8 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
 
   return (
     <div className="min-h-screen bg-white">
-      {/* SEO用のメタデータ */}
-      <div style={{ display: 'none' }}>
+      {/* 画面には出さないページの見出し（読み上げと検索エンジン用） */}
+      <div className="sr-only">
         <h1>授業レビュー検索 - {paginationInfo.total_count}件の授業</h1>
         <p>新潟大学の授業レビューを検索できます。{confirmedSearchWord && `「${confirmedSearchWord}」の検索結果`}</p>
       </div>
@@ -649,7 +618,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                               <div className="relative flex-7 sm:flex-1">
                                 <input
                                   id="search-input"
-                                  className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-sm lg:text-base border-4 border-green-400 rounded-xl text-gray-800 font-semibold focus:border-green-500 focus:outline-hidden transition-all duration-300 shadow-inner bg-white/90 backdrop-blur-xs hover:bg-white"
+                                  className="w-full px-3 sm:px-4 py-2.5 sm:py-3 text-base border-4 border-green-400 rounded-xl text-gray-800 font-semibold focus:border-green-500 focus:outline-hidden transition-all duration-300 shadow-inner bg-white/90 backdrop-blur-xs hover:bg-white"
                                   placeholder="授業・教授"
                                   type="text"
                                   ref={searchInput}
@@ -678,7 +647,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                                   id="faculty-select"
                                   value={tempSelectedFaculty}
                                   onChange={handleSelectChange(setTempSelectedFaculty)}
-                                  className="block appearance-none w-full px-3 sm:px-4 py-2.5 sm:py-3 text-sm lg:text-base text-gray-500 font-semibold border-4 border-green-400 rounded-xl focus:border-green-500 focus:outline-hidden transition-all duration-300 bg-white/90 backdrop-blur-xs hover:bg-white cursor-pointer"
+                                  className="block appearance-none w-full px-3 sm:px-4 py-2.5 sm:py-3 text-base text-gray-500 font-semibold border-4 border-green-400 rounded-xl focus:border-green-500 focus:outline-hidden transition-all duration-300 bg-white/90 backdrop-blur-xs hover:bg-white cursor-pointer"
                                 >
                                   <option value="">全学部</option>
                                   <option value="G:教養科目">G:教養科目</option>
@@ -712,7 +681,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                                   id="sort-select"
                                   onChange={handleSelectChange(setTempSortType)}
                                   value={tempSortType}
-                                  className="block appearance-none w-full px-3 sm:px-4 py-2.5 sm:py-3 text-sm lg:text-base text-gray-500 font-semibold border-4 border-green-400 rounded-xl focus:border-green-500 focus:outline-hidden transition-all duration-300 bg-white/90 backdrop-blur-xs hover:bg-white cursor-pointer"
+                                  className="block appearance-none w-full px-3 sm:px-4 py-2.5 sm:py-3 text-base text-gray-500 font-semibold border-4 border-green-400 rounded-xl focus:border-green-500 focus:outline-hidden transition-all duration-300 bg-white/90 backdrop-blur-xs hover:bg-white cursor-pointer"
                                 >
                                   <option value="newest">最新レビュー順</option>
                                   <option value="highestRating">評価の高い順</option>
@@ -817,6 +786,9 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                                 <option value="3, 4ターム">3, 4ターム</option>
                                 <option value="通年">通年</option>
                                 <option value="集中">集中</option>
+                                {/* 新しい投稿では選べないが、以前の投稿に残っている値 */}
+                                <option value="前期">前期</option>
+                                <option value="後期">後期</option>
                                 <option value="その他・不明">その他・不明</option>
                               </select>
                             </div>
@@ -946,22 +918,58 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
             <div className="mb-6 scroll-mt-4 focus:outline-hidden" ref={resultsTop} tabIndex={-1}>
               <div className="flex justify-center">
                 <div className="bg-white/80 backdrop-blur-xs rounded-2xl px-6 py-3 shadow-lg border border-green-100/50" role="status" aria-live="polite">
-                  <p className="text-sm lg:text-base font-medium text-gray-700">
-                    <span className="font-bold text-green-600 text-lg">{paginationInfo.total_count}</span>
-                    <span className="ml-1">件の授業が見つかりました</span>
-                    {paginationInfo.total_pages > 1 && !isPastLastPage && (
-                      <span className="ml-2 text-gray-500">
-                        （{paginationInfo.current_page} / {paginationInfo.total_pages} ページ）
-                      </span>
-                    )}
-                  </p>
+                  {failedPage !== null ? (
+                    <p className="text-sm lg:text-base font-medium text-gray-700">検索結果を表示できません</p>
+                  ) : (
+                    <p className="text-sm lg:text-base font-medium text-gray-700">
+                      <span className="font-bold text-green-600 text-lg">{paginationInfo.total_count}</span>
+                      <span className="ml-1">件の授業が見つかりました</span>
+                      {paginationInfo.total_pages > 1 && !isPastLastPage && (
+                        <span className="ml-2 text-gray-500">
+                          （{paginationInfo.current_page} / {paginationInfo.total_pages} ページ）
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
               </div>
+              {appliedDetails.length > 0 && (
+                <ul aria-label="適用中の詳細条件" className="mt-3 flex flex-wrap justify-center gap-2 px-4">
+                  {appliedDetails.map(([key, label, value]) => (
+                    <li key={key}>
+                      <button
+                        type="button"
+                        onClick={() => removeDetail(key)}
+                        className="flex min-h-11 items-center gap-2 rounded-full border border-green-700 bg-white px-4 text-sm font-medium text-green-800 transition-colors hover:bg-green-50"
+                      >
+                        {label}: {value}
+                        <FaTimes className="h-3 w-3" aria-hidden="true" />
+                        <span className="sr-only">この条件を外す</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             {/* 講義リスト */}
             <div className="w-full px-4 sm:px-6 lg:px-8">
-              {fetchedLectures.length > 0 ? (
+              {failedPage !== null ? (
+                <div className="text-center py-16">
+                  <div className="mb-4">
+                    <FaSearch className="mx-auto text-5xl text-gray-300" />
+                  </div>
+                  <h2 className="text-xl font-bold text-gray-500 mb-2">授業を取得できませんでした</h2>
+                  <p className="text-gray-400 mb-6">通信状態を確認して、もう一度お試しください</p>
+                  <button
+                    type="button"
+                    onClick={() => fetchLectures(failedPage)}
+                    className="px-6 py-3 text-sm font-bold text-white bg-linear-to-r from-[#1DBE67] to-[#15A85A] border border-[#1DBE67] rounded-xl transition-all duration-200 shadow-xs hover:shadow-md"
+                  >
+                    再試行
+                  </button>
+                </div>
+              ) : fetchedLectures.length > 0 ? (
                 <>
                   <div className="space-y-0">
                     {lectureElements}
@@ -969,16 +977,18 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
 
                   <AffiliateSlot placement="lectures_list" />
 
-                  {/* ページネーション */}
-                  {paginationElements}
-
+                  <Pagination
+                    currentPage={paginationInfo.current_page}
+                    totalPages={paginationInfo.total_pages}
+                    onPageChange={handlePageChange}
+                  />
                 </>
               ) : isPastLastPage ? (
                 <div className="text-center py-16">
                   <div className="mb-4">
                     <FaSearch className="mx-auto text-5xl text-gray-300" />
                   </div>
-                  <h3 className="text-xl font-bold text-gray-500 mb-2">このページには授業がありません</h3>
+                  <h2 className="text-xl font-bold text-gray-500 mb-2">このページには授業がありません</h2>
                   <p className="text-gray-400 mb-6">検索結果は{paginationInfo.total_pages}ページまでです</p>
                   <div className="flex flex-wrap justify-center gap-3">
                     <button
@@ -1004,8 +1014,12 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                   <div className="mb-4">
                     <FaSearch className="mx-auto text-5xl text-gray-300" />
                   </div>
-                  <h3 className="text-xl font-bold text-gray-500 mb-2">該当する授業が見つかりません</h3>
-                  <p className="text-gray-400">検索条件を変更してもう一度お試しください</p>
+                  <h2 className="text-xl font-bold text-gray-500 mb-2">該当する授業が見つかりません</h2>
+                  <p className="text-gray-500">
+                    {appliedDetails.length > 0
+                      ? '詳細条件で絞り込んでいます。上に並んだ条件を外すと、見つかることがあります'
+                      : '検索条件を変更してもう一度お試しください'}
+                  </p>
                 </div>
               )}
             </div>

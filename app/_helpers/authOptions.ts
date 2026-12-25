@@ -25,14 +25,15 @@ class BackendAuthenticationError extends Error {
   }
 }
 
+// ブラウザから届いた値も記録されるため、1件を1行・200文字までにそろえる。
+const toLogText = (value: unknown) =>
+  typeof value === 'string' ? value.slice(0, 200).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ') : '';
+
 // NextAuthはエラー本体か { error } を渡す。名前とメッセージだけを取り出す。
 const describeError = (metadata: unknown) => {
   const candidate = metadata instanceof Error ? metadata : (metadata as { error?: unknown } | null)?.error ?? metadata;
   const { name, message } = (candidate ?? {}) as { name?: unknown; message?: unknown };
-  return {
-    name: typeof name === 'string' ? name : '',
-    message: typeof message === 'string' ? message : '',
-  };
+  return { name: toLogText(name), message: toLogText(message) };
 };
 
 export const authOptions: NextAuthOptions = {
@@ -135,7 +136,10 @@ export const authOptions: NextAuthOptions = {
     error(code, metadata) {
       const { name, message } = describeError(metadata);
       if (code === 'JWT_SESSION_ERROR' && name === SESSION_ENDED_ERROR_NAME) return;
-      console.error(`[next-auth][error][${code}]`, name, message);
+      console.error(`[next-auth][error][${toLogText(code)}]`, name, message);
+    },
+    warn(code) {
+      console.warn(`[next-auth][warn][${toLogText(code)}]`);
     },
   },
   pages: {

@@ -20,6 +20,7 @@ const PUBLIC_REVIEW_FIELDS = [
   'period_year',
   'period_term',
   'thanks_count',
+  'thanked',
 ] as const;
 
 export const DEFAULT_REVIEW_ACCESS: ReviewAccessState = {

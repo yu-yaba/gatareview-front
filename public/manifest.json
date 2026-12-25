@@ -86,7 +86,7 @@
       "name": "レビュー投稿",
       "short_name": "投稿",
       "description": "授業レビューを投稿する",
-      "url": "/lectures/new",
+      "url": "/reviews/new",
       "icons": [
         {
           "src": "/icon-96x96.png",

@@ -7,7 +7,9 @@
 npm run lint
 npm run typecheck
 npm run build
+npm run test:unit
 npm run e2e
+npm run e2e:iphone
 npm run e2e:smoke
 npm run verify
 ```
@@ -15,16 +17,31 @@ npm run verify
 - `lint`: Next.js ESLint を実行する。
 - `typecheck`: TypeScript を `tsc --noEmit` で検証する。
 - `build`: Next.js production build を実行する。
-- `e2e`: Playwright テストを実行する。
+- `test:unit`: `tests/unit/` の `*.test.cjs` をすべて実行する。ファイルを足せば自動で対象になる。
+- `e2e`: Playwright テストを Chromium で実行する。
+- `e2e:iphone`: 主な操作（`tests/e2e/iphone.spec.ts`）を、iPhone の Safari と同じ描画エンジン（WebKit）で実行する。手元では初回だけ `npx playwright install webkit` が必要。
 - `e2e:smoke`: `tests/e2e/review-access.smoke.spec.ts` を Chromium で実行する。
-- `verify`: lint、typecheck、review access smoke を連続実行する。
+- `verify`: lint、typecheck、test:unit、e2e:smoke を連続実行する。
+
+## CI
+PR では `.github/workflows/frontend.yml` の次のジョブが同時に動く。`merge-ready` は、ほかのジョブがすべて成功したときだけ成功する。マージしてよいかはこの1つで判断できる。
+
+| ジョブ | 内容 |
+|---|---|
+| `build` | lint、typecheck、test:unit、本番ビルド、キャッシュ・SEO・PWA・CSP のテスト |
+| `e2e` | 画面の操作テスト。3台に分けて実行する |
+| `iphone` | 主な操作を WebKit で実行する |
+| `merge-ready` | 上のすべてが成功したか |
 
 ## Playwright
 E2E は `tests/e2e/` に置く。
 
 - `review-access.spec.ts`: レビュー閲覧制限まわりの詳細シナリオ。
 - `review-access.smoke.spec.ts`: 短時間で確認する smoke シナリオ。
+- `accessibility.spec.ts`: 主な画面を axe（アクセシビリティの自動チェック）にかけ、名前のないボタンや入力欄などを見つける。文字色の濃さは対象外。
+- `iphone.spec.ts`: 主な操作。Chromium と WebKit の両方で実行する。
 - `review-access.helpers.ts`: テスト補助。
+- そのほかの `*.spec.ts`: 何を守るテストかを、各ファイルの先頭のコメントかテスト名に書く。
 - `compile-pages.ts`: テスト開始前に各ページを一度開き、`next dev` のコンパイルを済ませる。新しいページをテストするときは `paths` に加える。加えないと、CI ではコンパイルと表示を合わせて5秒を超え、画面遷移のテストが1回目だけ失敗することがある。
 
 ブラウザ未インストール環境では以下を実行する。
@@ -78,3 +95,5 @@ docker-compose up --build
 - 画面の主要分岐が増える場合は Playwright に smoke を追加する。
 - API レスポンス型が変わる場合は `typecheck` で検出できるように型を更新する。
 - 認証・管理者権限・レビュー閲覧制限の変更は E2E の対象にする。
+- 不具合を直すときは、直す前のコードで失敗するテストを1つ足す。
+- 画面を足したら、`accessibility.spec.ts` の一覧にも加える。

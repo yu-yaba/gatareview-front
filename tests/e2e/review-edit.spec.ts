@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import { mockSession, dismissInstallPromptIfVisible } from './review-access.helpers'
 
 test.beforeEach(async ({ page }) => {
@@ -48,7 +48,92 @@ for (const scenario of [
       await expect(modal).toBeVisible()
     } else {
       await expect(modal).toHaveCount(0)
-      expect(updated).toEqual(expect.objectContaining({ content: scenario.original, rating: 4.5 }))
+      // 変えた項目だけを送る（変えていない短い本文を送り直さない）
+      expect(updated).toEqual({ rating: 4.5 })
     }
   })
 }
+
+test.describe('マイページの編集画面', () => {
+  const review = {
+    id: 100, rating: 3.5, content: '編集前のレビュー本文です。毎回の課題が丁寧で、理解が深まりました。',
+    textbook: '必要', attendance: '', grading_type: '', content_difficulty: '', content_quality: '',
+    period_year: '2020', period_term: '前期', thanks_count: 0, created_at: '2026-10-01T00:00:00Z',
+    lecture: { id: 3886, title: 'テスト授業', lecturer: 'テスト教員', faculty: '工学部' },
+  }
+  const modal = (page: Page) => page.getByRole('dialog', { name: 'レビューを編集' })
+
+  async function openEditor(page: Page, reply: (route: Route) => unknown = route => route.fallback()) {
+    await page.route('**/api/v1/mypage/reviews**', route => route.fulfill({ json: {
+      reviews: [review], pagination: { current_page: 1, total_pages: 1, total_count: 1, per_page: 10 },
+      statistics: { total_reviews: 1, average_rating: 3.5 },
+    } }))
+    await page.route('**/api/v1/reviews/100', reply)
+    await page.goto('/mypage/reviews')
+    await page.getByRole('button', { name: '編集', exact: true }).click()
+    await expect(modal(page)).toBeVisible()
+  }
+
+  test('どの欄にも名前があり、いまの選択肢にない古い値も選んだまま表示する', async ({ page }) => {
+    await openEditor(page)
+    await expect(modal(page).getByRole('slider', { name: '総合評価' })).toBeVisible()
+    await expect(modal(page).getByLabel('レビュー内容')).toHaveValue(review.content)
+    await expect(modal(page).getByLabel('教科書')).toHaveValue('必要')
+    await expect(modal(page).getByLabel('授業を受けた年')).toHaveValue('2020')
+    await expect(modal(page).getByLabel('開講')).toHaveValue('前期')
+  })
+
+  test('変えた項目だけを送る', async ({ page }) => {
+    let sent: unknown
+    await openEditor(page, route => {
+      sent = route.request().postDataJSON()
+      return route.fulfill({ json: { success: true, review: { ...review, attendance: 'なし' } } })
+    })
+    await modal(page).getByLabel('出席確認').selectOption('なし')
+    await modal(page).getByRole('button', { name: '更新', exact: true }).click()
+    await expect(modal(page)).toHaveCount(0)
+    expect(sent).toEqual({ review: { attendance: 'なし' } })
+  })
+
+  test('書きかけの内容は、Esc を押しても確認なしに消えない', async ({ page }) => {
+    const answers = [false, true]
+    const messages: string[] = []
+    page.on('dialog', dialog => {
+      messages.push(dialog.message())
+      return answers.shift() ? dialog.accept() : dialog.dismiss()
+    })
+    await openEditor(page)
+    const content = modal(page).getByLabel('レビュー内容')
+    await content.fill(`${review.content}追記`)
+    await page.keyboard.press('Escape')
+    await expect(content).toHaveValue(`${review.content}追記`)
+    await page.keyboard.press('Escape')
+    await expect(modal(page)).toHaveCount(0)
+    expect(messages).toEqual(Array(2).fill('変更は保存されていません。編集をやめますか？'))
+  })
+
+  test('保存に失敗した理由を編集画面の中に表示し、入力した内容を残す', async ({ page }) => {
+    await openEditor(page, route => route.fulfill({ status: 422, json: { success: false, errors: ['コメントが重複しています'] } }))
+    await modal(page).getByLabel('レビュー内容').fill(`${review.content}追記`)
+    await modal(page).getByRole('button', { name: '更新', exact: true }).click()
+    await expect(modal(page).getByRole('alert')).toHaveText('コメントが重複しています')
+    await expect(modal(page).getByLabel('レビュー内容')).toHaveValue(`${review.content}追記`)
+  })
+
+  test('保存の応答を待つ間は閉じない', async ({ page }) => {
+    let respond = () => {}
+    const held = new Promise<void>(resolve => { respond = resolve })
+    await openEditor(page, async route => {
+      await held
+      await route.fulfill({ json: { success: true, review } })
+    })
+    await modal(page).getByLabel('出席確認').selectOption('なし')
+    await modal(page).getByRole('button', { name: '更新', exact: true }).click()
+    await expect(modal(page).getByRole('button', { name: '更新中...' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await modal(page).getByRole('button', { name: '閉じる' }).click()
+    await expect(modal(page)).toBeVisible()
+    respond()
+    await expect(modal(page)).toHaveCount(0)
+  })
+})

@@ -1,28 +1,34 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { FaBookmark, FaRegBookmark, FaSpinner } from 'react-icons/fa'
 import LoginPromptModal from './LoginPromptModal'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
+import { apiErrorMessage } from '../_helpers/helpers'
 
 interface BookmarkButtonProps {
   lectureId: number
+  // 分かっているときに渡すと、現在の状態を取得する通信を省く
   initialBookmarked?: boolean
   onBookmarkChange?: (bookmarked: boolean) => void
 }
 
 export default function BookmarkButton({ 
   lectureId, 
-  initialBookmarked = false,
+  initialBookmarked,
   onBookmarkChange 
 }: BookmarkButtonProps) {
   const { data: session } = useSession()
-  const [bookmarked, setBookmarked] = useState(initialBookmarked)
+  const [bookmarked, setBookmarked] = useState(initialBookmarked ?? false)
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
 
+  // ボタンの操作が成功した後に、操作前の状態を表す古い応答が届いても使わない
+  const latestFetch = useRef(0)
+
   const fetchBookmarkStatus = useCallback(async () => {
+    const id = ++latestFetch.current
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_ENV}/api/v1/lectures/${lectureId}/bookmarks`, {
         headers: {
@@ -32,6 +38,7 @@ export default function BookmarkButton({
       
       if (res.ok) {
         const data = await res.json()
+        if (id !== latestFetch.current) return
         setBookmarked(data.bookmarked)
       } else if (res.status === 401) {
         void handleBackendUnauthorized(session?.backendToken)
@@ -43,12 +50,13 @@ export default function BookmarkButton({
 
   useEffect(() => {
     // ログイン時に現在の状態を取得
-    if (session) {
+    if (session && initialBookmarked === undefined) {
       fetchBookmarkStatus()
     }
-  }, [session, fetchBookmarkStatus])
+  }, [session, initialBookmarked, fetchBookmarkStatus])
 
   const handleBookmarkToggle = async () => {
+    if (isLoading) return
     if (!session) {
       setShowLoginModal(true)
       return
@@ -76,6 +84,7 @@ export default function BookmarkButton({
       })
       
       if (res.ok) {
+        latestFetch.current += 1
         const newBookmarked = !bookmarked
         setBookmarked(newBookmarked)
         onBookmarkChange?.(newBookmarked)
@@ -83,7 +92,9 @@ export default function BookmarkButton({
         void handleBackendUnauthorized(session.backendToken)
       } else {
         const errorData = await res.json()
-        alert(errorData.errors?.[0] || 'エラーが発生しました')
+        alert(apiErrorMessage(errorData, 'エラーが発生しました'))
+        // 「登録済み」などの失敗は表示が古いときに起きるので、正しい状態を取り直す
+        if (res.status !== 429) void fetchBookmarkStatus()
       }
     } catch (error) {
       console.error('ブックマークの操作に失敗:', error)
@@ -116,7 +127,8 @@ export default function BookmarkButton({
   return (
     <button
       onClick={handleBookmarkToggle}
-      disabled={isLoading}
+      // disabled にすると、送信中にキーボードのフォーカスが外れる
+      aria-disabled={isLoading}
       className={`group relative flex items-center justify-center px-4 py-3 rounded-2xl font-medium transition-all duration-300 shadow-xs border backdrop-blur-xs overflow-hidden ${
         bookmarked
           ? 'bg-linear-to-r from-amber-50 to-yellow-50 text-amber-700 border-amber-200/50 hover:from-amber-100 hover:to-yellow-100 hover:shadow-amber-200/25'

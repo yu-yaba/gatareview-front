@@ -1,50 +1,48 @@
 name: "gatareview-front CI"
 
+# PR への push で同じテストが2回動かないよう、push での実行は main だけにする
 on:
   push:
+    branches: [main]
   pull_request:
+
+# 同じ PR に続けて push したら、古いコミットの実行は止める（main の実行は止めない）
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
-jobs:
-  verify:
-    runs-on: ubuntu-24.04
-    env:
-      NEXT_PUBLIC_ENV: http://127.0.0.1:3101
-      NEXTAUTH_URL: http://127.0.0.1:8080
-      NEXTAUTH_SECRET: ci-nextauth-secret
-      GOOGLE_CLIENT_ID: ci-google-client-id
-      GOOGLE_CLIENT_SECRET: ci-google-client-secret
-      NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ci-recaptcha-site-key
-      NEXT_PUBLIC_GA_ID: ""
-      DOCKER_BACKEND_URL: http://127.0.0.1:3101
+env:
+  NEXT_PUBLIC_ENV: http://127.0.0.1:3101
+  NEXTAUTH_URL: http://127.0.0.1:8080
+  NEXTAUTH_SECRET: ci-nextauth-secret
+  GOOGLE_CLIENT_ID: ci-google-client-id
+  GOOGLE_CLIENT_SECRET: ci-google-client-secret
+  NEXT_PUBLIC_RECAPTCHA_SITE_KEY: ci-recaptcha-site-key
+  NEXT_PUBLIC_GA_ID: ""
+  DOCKER_BACKEND_URL: http://127.0.0.1:3101
 
+jobs:
+  # 書き方・型・関数のテストと、本番ビルドのテスト（キャッシュ、SEO、PWA、CSP）
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24.22.1'
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
-
-      - name: Run frontend verify
-        run: npm run verify
-
-      - name: Run all application and authentication regression tests
-        run: npm run e2e
-
-      - name: Build and test the production service worker
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npx playwright install --with-deps chromium
+      - name: Build and test the production build
         run: |
           node tests/e2e/mock-backend.mjs &
           mock_backend_pid=$!
@@ -56,3 +54,53 @@ jobs:
           npm run test:seo
           npm run e2e:security
           npm run e2e:csp
+
+  # 画面の操作テスト。1台では12分かかるため、ファイル単位で分けて同時に実行する
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.1'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- --shard=${{ matrix.shard }}/3
+
+  # iPhone の Safari と同じ描画エンジン（WebKit）で、主な操作を確認する
+  iphone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.1'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run e2e:iphone
+
+  # マージしてよいかを1つにまとめる。上のジョブが1つでも失敗・中止・未実行なら失敗する
+  merge-ready:
+    if: always()
+    needs: [build, e2e, iphone]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

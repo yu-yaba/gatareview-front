@@ -4,7 +4,7 @@ const { loadTs } = require('./support/load-ts.cjs')
 
 // The real 401 handler with fake NextAuth sign-out, session endpoint, toast, and navigation.
 function fixture(t, { currentToken = 'token-A', sessionFails = false, signOutUrl = '/auth/signin?error=SessionExpired' } = {}) {
-  const calls = { signOut: [], navigations: [], toasts: [], sessionChecks: 0 }
+  const calls = { signOut: [], navigations: [], toasts: [], announced: [], sessionChecks: 0 }
   const expiry = loadTs('app/_helpers/sessionExpiry.ts', {
     'next-auth/react': { signOut: async options => { calls.signOut.push(options); return signOutUrl ? { url: signOutUrl } : {} } },
     './notifications': { error: message => calls.toasts.push(message) },
@@ -16,7 +16,12 @@ function fixture(t, { currentToken = 'token-A', sessionFails = false, signOutUrl
     if (sessionFails) throw new Error('offline')
     return new Response(JSON.stringify(currentToken ? { backendToken: currentToken } : {}), { status: 200 })
   })
-  globalThis.window = { location: { assign: url => calls.navigations.push(url) } }
+  globalThis.window = {
+    location: { assign: url => calls.navigations.push(url) },
+    // ログアウトの通知は、画面を移動する前に、この画面と他のタブの両方へ出す
+    dispatchEvent: event => calls.announced.push([event.type, calls.navigations.length]),
+    localStorage: { setItem: key => calls.announced.push([key, calls.navigations.length]) },
+  }
   t.after(() => { delete globalThis.window })
   return { expiry, calls }
 }
@@ -27,6 +32,7 @@ test('a rejected current token signs out once and opens the sign-in page with an
   await expiry.handleBackendUnauthorized('token-A')
   assert.deepEqual(calls.signOut, [{ redirect: false, callbackUrl: '/auth/signin?error=SessionExpired' }])
   assert.deepEqual(calls.navigations, ['/auth/signin?error=SessionExpired'])
+  assert.deepEqual(calls.announced, [['gatareview:signed-out', 0], ['gatareview:signed-out', 0]])
   assert.equal(calls.sessionChecks, 1)
 })
 
@@ -54,6 +60,7 @@ test('when sign-out fails (revocation 503/429), later 401s do not retry it and n
   for (let i = 0; i < 5; i += 1) await expiry.handleBackendUnauthorized('token-A')
   assert.equal(calls.signOut.length, 1)
   assert.equal(calls.sessionChecks, 1)
+  assert.deepEqual(calls.announced, [])
   assert.deepEqual(calls.navigations, [])
   assert.equal(calls.toasts.length, 1)
 })

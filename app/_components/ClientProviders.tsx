@@ -1,17 +1,17 @@
 'use client'
 
-import { SessionProvider, useSession } from 'next-auth/react'
-import { Fragment, ReactNode, useEffect, useMemo, useState } from 'react'
-import { sessionRefetchInterval } from '../_helpers/sessionRefetch'
+import { SessionContext, SessionProvider, useSession } from 'next-auth/react'
+import { Fragment, ReactNode, useEffect, useState } from 'react'
+import { info } from '../_helpers/notifications'
+import { useConfirmedSession } from '../_hooks/useConfirmedSession'
 
 interface ClientProvidersProps {
   children: ReactNode
 }
 
-function SessionBoundary({ children, onExpiresInChange }: ClientProvidersProps & { onExpiresInChange: (expiresIn: number | null) => void }) {
+function SessionBoundary({ children }: ClientProvidersProps) {
   const { data: session, status } = useSession()
   const backendToken = session?.backendToken || null
-  const expiresIn = session?.expiresIn ?? null
   const [identity, setIdentity] = useState({ backendToken: null as string | null, initialized: false, version: 0 })
 
   // Reset private client state and pending component updates when accounts or tokens change.
@@ -19,20 +19,30 @@ function SessionBoundary({ children, onExpiresInChange }: ClientProvidersProps &
     setIdentity({ backendToken, initialized: true, version: identity.version + (identity.initialized ? 1 : 0) })
   }
 
-  useEffect(() => { onExpiresInChange(expiresIn) }, [expiresIn, onExpiresInChange])
-
   return <Fragment key={identity.version}>{children}</Fragment>
 }
 
-export default function ClientProviders({ children }: ClientProvidersProps) {
-  // 取得時点でのセッション終了までの秒数（サーバー基準）。終了直後に再取得してログアウト表示にする。
-  // 再取得のたびに残り秒数が変わり、タイマーはその時点から数え直す。
-  const [expiresIn, setExpiresIn] = useState<number | null>(null)
-  const refetchInterval = useMemo(() => sessionRefetchInterval(expiresIn), [expiresIn])
+function ConfirmedSession({ children }: ClientProvidersProps) {
+  const { value, expiredCount } = useConfirmedSession()
+
+  // 画面を作り直した後に表示する（作り直す前の通知欄に出すと、一緒に消える）
+  useEffect(() => {
+    if (expiredCount > 0) info('ログインの有効期限が切れました。続けるには、もう一度ログインしてください。')
+  }, [expiredCount])
 
   return (
-    <SessionProvider refetchInterval={refetchInterval}>
-      <SessionBoundary onExpiresInChange={setExpiresIn}>{children}</SessionBoundary>
+    <SessionContext.Provider value={value}>
+      <SessionBoundary>{children}</SessionBoundary>
+    </SessionContext.Provider>
+  )
+}
+
+export default function ClientProviders({ children }: ClientProvidersProps) {
+  // 最初・タブに戻ったとき・終了時刻の確認は、失敗とログアウトを区別できる useConfirmedSession が行う。
+  // session={null} を渡すと、next-auth 側は最初の確認をしない。
+  return (
+    <SessionProvider session={null} refetchOnWindowFocus={false}>
+      <ConfirmedSession>{children}</ConfirmedSession>
     </SessionProvider>
   )
 }

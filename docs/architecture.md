@@ -64,6 +64,5 @@ GataReview のフロントエンドは、講義検索、講義詳細閲覧、レ
 
 ## 設計上の注意
 - API 呼び出しは `app/_helpers/api.ts` の `apiRequest` と用途別 API wrapper を優先する。
-- 既存の `app/_hooks/api.ts` はホーム画面向けの軽量 fetch hook として使われており、レスポンス構造に応じて配列を取り出す。
 - 認証必須 API を追加する場合は、バックエンド JWT が session に入る前提で `apiRequest` を使う。
 - 画面用型は `app/_types/` に寄せ、バックエンド JSON の変更時は型と画面の両方を更新する。
