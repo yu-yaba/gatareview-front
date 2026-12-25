@@ -50,7 +50,7 @@ export default function SignOutPage() {
                 サインアウト
               </h1>
               <p className="text-gray-600">
-                開発用ログアウトページ
+                ガタレビュからログアウトします
               </p>
             </div>
 
@@ -115,33 +115,28 @@ export default function SignOutPage() {
                   )}
                 </button>
               ) : (
-                <Link href="/auth/signin">
-                  <button className="group relative flex items-center justify-center w-full px-6 py-4 bg-linear-to-r from-green-500 to-green-600 text-white font-bold rounded-2xl hover:from-green-600 hover:to-green-700 transform hover:scale-105 transition-all duration-300 shadow-lg hover:shadow-green-500/25 overflow-hidden">
-                    <div className="absolute inset-0 bg-linear-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700"></div>
-                    <div className="flex items-center relative">
-                      <FaUser className="w-5 h-5 mr-3 transform group-hover:scale-110 transition-transform duration-200" />
-                      ログイン
-                    </div>
-                  </button>
+                <Link href="/auth/signin" className="group relative flex items-center justify-center w-full px-6 py-4 bg-linear-to-r from-green-500 to-green-600 text-white font-bold rounded-2xl hover:from-green-600 hover:to-green-700 transform hover:scale-105 transition-all duration-300 shadow-lg hover:shadow-green-500/25 overflow-hidden">
+                  <div className="absolute inset-0 bg-linear-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700"></div>
+                  <div className="flex items-center relative">
+                    <FaUser className="w-5 h-5 mr-3 transform group-hover:scale-110 transition-transform duration-200" />
+                    ログイン
+                  </div>
                 </Link>
               )}
 
               {/* ホームに戻るボタン */}
-              <Link href="/">
-                <button className="group relative flex items-center justify-center w-full px-6 py-3 bg-linear-to-r from-gray-100 to-gray-200 text-gray-700 font-medium rounded-2xl hover:from-gray-200 hover:to-gray-300 transform hover:scale-105 transition-all duration-300 shadow-md overflow-hidden">
-                  <div className="absolute inset-0 bg-linear-to-r from-white/0 via-white/40 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700"></div>
-                  <div className="flex items-center relative">
-                    <FaHome className="w-4 h-4 mr-2 transform group-hover:scale-110 transition-transform duration-200" />
-                    ホームに戻る
-                  </div>
-                </button>
+              <Link href="/" className="group relative flex items-center justify-center w-full px-6 py-3 bg-linear-to-r from-gray-100 to-gray-200 text-gray-700 font-medium rounded-2xl hover:from-gray-200 hover:to-gray-300 transform hover:scale-105 transition-all duration-300 shadow-md overflow-hidden">
+                <div className="absolute inset-0 bg-linear-to-r from-white/0 via-white/40 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700"></div>
+                <div className="flex items-center relative">
+                  <FaHome className="w-4 h-4 mr-2 transform group-hover:scale-110 transition-transform duration-200" />
+                  ホームに戻る
+                </div>
               </Link>
             </div>
 
             {/* 注意書き */}
             <div className="mt-6 text-center">
               <p className="text-xs text-gray-500 leading-relaxed">
-                このページは開発用です。<br />
                 通常は
                 <Link href="/mypage" className="text-green-600 hover:text-green-500 font-medium transition-colors duration-200 underline">
                   マイページ

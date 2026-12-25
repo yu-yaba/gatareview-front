@@ -38,9 +38,10 @@ function ConfirmedSession({ children }: ClientProvidersProps) {
 }
 
 export default function ClientProviders({ children }: ClientProvidersProps) {
-  // タブに戻ったときと終了時刻の確認は、失敗とログアウトを区別できる useConfirmedSession が行う。
+  // 最初・タブに戻ったとき・終了時刻の確認は、失敗とログアウトを区別できる useConfirmedSession が行う。
+  // session={null} を渡すと、next-auth 側は最初の確認をしない。
   return (
-    <SessionProvider refetchOnWindowFocus={false}>
+    <SessionProvider session={null} refetchOnWindowFocus={false}>
       <ConfirmedSession>{children}</ConfirmedSession>
     </SessionProvider>
   )

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ContextType } from 'react'
 import type { Session } from 'next-auth'
 import { SessionContext, useSession } from 'next-auth/react'
+import { writeStorage } from '../_helpers/browserStorage'
 import { keepReviewDraft } from '../_helpers/reviewDraft'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
 import { sessionRefetchInterval, sessionRetryDelay } from '../_helpers/sessionRefetch'
@@ -13,6 +14,14 @@ type SessionValue = NonNullable<ContextType<typeof SessionContext>>
 // サーバーが返す残り秒数は秒未満を切り上げているため、終了直前のログアウトも期限切れとみなす。
 const EXPIRY_MARGIN_MS = 5_000
 const CHECK_TIMEOUT_MS = 10_000
+
+// next-auth がページを開くたびに送っていた通知と同じもの。ほかのタブは、受け取るとログイン状態を取り直す。
+// これがないと、あるタブでログインしても、開いたままのほかのタブは未ログインのまま変わらない。
+function notifyOtherTabs() {
+  writeStorage('localStorage', 'nextauth.message', JSON.stringify({
+    event: 'session', data: { trigger: 'getSession' }, timestamp: Date.now(),
+  }))
+}
 
 // ログアウト済みは null、通信失敗・サーバーエラーで確認できなかったときは undefined を返す。
 async function readSession(): Promise<Session | null | undefined> {
@@ -51,7 +60,7 @@ const isSameLogin = (a: Session, b: Session) =>
   a.backendToken === b.backendToken && JSON.stringify(a.user) === JSON.stringify(b.user)
 
 // next-auth はセッションの取得に失敗したときも「未ログイン」とし、その後は取得し直さない。
-// ここではログアウトを確認できるまでログイン状態を保ち、確認できなければ後で確認し直す。
+// そこで最初の取得からここで行い、ログアウトを確認できるまでログイン状態を保つ。確認できなければ後で確認し直す。
 // 同じログインの間は同じ session を返すので、タブに戻るたびに各画面がデータを取り直すこともない。
 export function useConfirmedSession() {
   const live = useSession()
@@ -64,6 +73,8 @@ export function useConfirmedSession() {
   const endsAt = useRef(Infinity)
   const latestCheck = useRef(0)
   const failures = useRef(0)
+  // ログイン中か未ログインかを、サーバーの応答で一度でも確認できたか
+  const confirmed = useRef(false)
 
   const accept = useCallback((next: Session | null, { signedOut = false } = {}) => {
     setRetry(null)
@@ -84,17 +95,30 @@ export function useConfirmedSession() {
 
   const check = useCallback(async ({ returned = false } = {}) => {
     const before = current.current
-    if (!before) return
+    if (!before && confirmed.current) return
     const id = ++latestCheck.current
+    const startedAt = Date.now()
     const next = await readSession()
     if (id !== latestCheck.current) return
     if (next !== undefined) {
+      if (!confirmed.current) notifyOtherTabs()
+      confirmed.current = true
       accept(next)
-      if (returned && next?.backendToken === before.backendToken) void endIfRevoked(before.backendToken)
+      if (before && returned && next?.backendToken === before.backendToken) void endIfRevoked(before.backendToken)
+      return
     }
     // 確認できなくても、終了時刻を過ぎたログインは続けない（共用PC対策）
-    else if (Date.now() >= endsAt.current) accept(null)
-    else setRetry({ delay: sessionRetryDelay(failures.current++) })
+    if (Date.now() >= endsAt.current) {
+      accept(null)
+      return
+    }
+    const failed = failures.current
+    const first = before === undefined && failed === 0
+    // 最初の確認に失敗したら、1秒後にもう一度確認する。それも失敗するか、応答がないまま時間切れになったら、
+    // 未ログインとして画面を使えるようにする。その後も、確認できるまでは確認を続ける
+    if (before === undefined && (!first || Date.now() - startedAt >= CHECK_TIMEOUT_MS)) accept(null)
+    failures.current = failed + 1
+    setRetry({ delay: first ? 1_000 : sessionRetryDelay(failed) })
   }, [accept])
 
   useEffect(() => () => { latestCheck.current += 1 }, [])
@@ -108,10 +132,11 @@ export function useConfirmedSession() {
   const liveSession = useRef(live.data)
   useEffect(() => {
     liveSession.current = live.data
-    if (live.status === 'loading') return
-    if (live.data || !current.current) accept(live.data)
-    else void check()
-  }, [live.data, live.status, accept, check])
+    if (live.data) {
+      confirmed.current = true
+      accept(live.data)
+    } else void check()
+  }, [live.data, accept, check])
 
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') void check({ returned: true }) }

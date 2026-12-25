@@ -79,6 +79,19 @@ test.describe('iPhone のインストール案内', () => {
   })
 })
 
+test.describe('LINE のアプリ内ブラウザ', () => {
+  test.use({
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.0.0',
+  })
+
+  test('Safari の手順で書いたインストール案内を出さない', async ({ page }) => {
+    await mockSession(page, { authenticated: false })
+    await page.goto('/faq')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'ホーム画面に追加' })).toHaveCount(0)
+  })
+})
+
 test.describe('授業一覧', () => {
   const searchBox = (page: Page) => page.getByRole('textbox', { name: 'キーワード' })
   const lecture = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
@@ -261,17 +274,19 @@ test.describe('マイページ', () => {
     await expect(page).toHaveURL(/\/mypage$/)
   })
 
-  test('削除の応答待ちにページを移っても、URLのページの一覧を表示する', async ({ page }) => {
+  test('削除の応答待ちに「進む」でページを移っても、URLのページの一覧を表示する', async ({ page }) => {
     await mockMyReviews(page, 21)
     let release = () => {}
     const held = new Promise<void>(resolve => { release = resolve })
     await page.route('**/api/v1/reviews/*', async route => { await held; return route.fallback() })
     await page.goto('/mypage/reviews')
-    await button(page, '編集').first().click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: /削除/ }).click()
-    await dialog.getByRole('button', { name: 'キャンセル' }).click()
     await button(page, '2').click()
+    await expect(heading(page, '授業11')).toBeVisible()
+    await page.goBack()
+    await expect(heading(page, '授業1')).toBeVisible()
+    await button(page, '編集').first().click()
+    await page.getByRole('dialog').getByRole('button', { name: /削除/ }).click()
+    await page.goForward()
     await expect(heading(page, '授業11')).toBeVisible()
     release()
     // 1件減った後の2ページ目は、授業12〜21
@@ -632,7 +647,9 @@ test('以前の投稿に付いている「前期」「後期」でも、詳細�
 
 test('ホーム画面のアイコンのショートカットが、すべて開ける', async ({ page }) => {
   await mockSession(page, { authenticated: false })
-  const manifest = await (await page.request.get('/manifest.json')).json()
+  const response = await page.request.get('/manifest.json')
+  expect(response.headers()['cache-control']).toBe('public, max-age=0, must-revalidate')
+  const manifest = await response.json()
   expect(manifest.shortcuts.map((shortcut: { url: string }) => shortcut.url)).toEqual(['/lectures', '/reviews/new'])
   // 古いmanifestを保存している端末は、以前のURLを開き続ける
   await page.goto('/lectures/new')

@@ -34,6 +34,8 @@ function SignInPageContent() {
   const searchParams = useSearchParams()
   const errorCode = searchParams.get('error')
   const [signInError, setSignInError] = useState<string | null>(() => signInErrorMessage(errorCode))
+  // ログイン後の戻り先。別のサイトへ移動させる細工を防ぐため、ログインの案内がある授業詳細だけを受け付ける
+  const destination = /^\/lectures\/\d+$/.exec(searchParams.get('callbackUrl') ?? '')?.[0] ?? '/mypage'
 
   useEffect(() => {
     setSignInError(signInErrorMessage(errorCode))
@@ -45,9 +47,9 @@ function SignInPageContent() {
     
     if (forceLogin || status === 'loading') return
 
-    // 既にログイン済みの場合はマイページへ移動する。履歴を置き換え、「戻る」でこの画面に戻って再び移動するのを防ぐ
+    // 既にログイン済みの場合は戻り先へ移動する。履歴を置き換え、「戻る」でこの画面に戻って再び移動するのを防ぐ
     if (status === 'authenticated') {
-      router.replace('/mypage')
+      router.replace(destination)
       return
     }
 
@@ -55,10 +57,10 @@ function SignInPageContent() {
     // マイページから戻されて往復し続けるため、ページごと読み込み直してログイン状態を取得し直す
     let active = true
     getSession().then((session) => {
-      if (active && session?.user && session.backendToken) window.location.replace('/mypage')
+      if (active && session?.user && session.backendToken) window.location.replace(destination)
     })
     return () => { active = false }
-  }, [router, searchParams, status])
+  }, [router, searchParams, status, destination])
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true)
@@ -72,7 +74,7 @@ function SignInPageContent() {
       }
       // サインイン完了時にサーバーが読む（記憶しない場合はブラウザを閉じると消えるセッションになる）
       Cookies.set('remember_me', rememberMe ? 'true' : 'false', { expires: 1, sameSite: 'lax' })
-      await signIn('google', { callbackUrl: '/mypage' })
+      await signIn('google', { callbackUrl: destination })
     } catch (error) {
       setSignInError(error instanceof Error ? error.message : 'ログインに失敗しました。再度お試しください。')
     } finally {
@@ -122,9 +124,9 @@ function SignInPageContent() {
                   <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-3">
                     ガタレビュにログイン
                   </h2>
-                  <h4 className="text-lg lg:text-xl text-green-500 font-medium">
+                  <p className="text-lg lg:text-xl text-green-500 font-medium">
                     5秒で完了します
-                  </h4>
+                  </p>
                 </div>
 
                 <div>
@@ -200,7 +202,7 @@ function SignInPageContent() {
                   {!searchParams.get('force') && (
                     <div>
                       <Link
-                        href="/auth/signin?force=true"
+                        href={destination === '/mypage' ? '/auth/signin?force=true' : `/auth/signin?force=true&callbackUrl=${encodeURIComponent(destination)}`}
                         className="inline-flex items-center text-blue-600 hover:text-blue-500 font-medium transition-colors duration-200 text-sm"
                       >
                         別のGoogleアカウントでログイン
