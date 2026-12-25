@@ -10,10 +10,10 @@ const [ownReview, otherReview] = [fixtures.firstReview, fixtures.secondReview]
 const path = `/lectures/${fixtures.lectureId}`
 const reviewsPath = `/api/v1${path}/reviews`
 
-async function mockReviews(page: Page, reviews: object[], accessGranted = true) {
+async function mockReviews(page: Page, reviews: object[], { accessGranted = true, status = 200 } = {}) {
   const api = `http://127.0.0.1:${process.env.PLAYWRIGHT_MOCK_API_PORT || '3101'}`
   await page.request.post(`${api}/_test/response`, { data: {
-    path: reviewsPath, body: { reviews, access: { restriction_enabled: !accessGranted, access_granted: accessGranted } },
+    path: reviewsPath, status, body: { reviews, access: { restriction_enabled: !accessGranted, access_granted: accessGranted } },
   } })
 }
 
@@ -60,6 +60,45 @@ test('「ありがとう」の状態は一覧から分かるので1件ずつ問�
   expect(asked).toEqual(['POST'])
 })
 
+test('「ありがとう」の後に通信が切れても、表示中のレビューと、書きかけの編集内容を消さない', async ({ page }) => {
+  const own = { ...ownReview, is_own: true, thanked: false }
+  const other = { ...otherReview, is_own: false, thanked: false }
+  await openLecture(page, [own, other])
+  await page.route(`**/api/v1/reviews/${other.id}/thanks`, route => route.fulfill({ json: { thanked: true, thanks_count: 2 } }))
+  // 画面の取り直しに失敗すると、Next.js はページ全体を読み込み直す
+  await page.route(url => url.pathname === path && url.searchParams.has('_rsc'), route => route.abort())
+  await page.getByRole('button', { name: /ありがとう/ }).click()
+  await page.getByRole('button', { name: '編集', exact: true }).click()
+  const content = page.getByRole('dialog', { name: 'レビューを編集' }).getByLabel('レビュー内容')
+  await content.fill(`${own.content}追記`)
+  await page.waitForTimeout(1000) // 読み込み直す場合に、その結果が画面に出るのを待つ
+  await expect(content).toHaveValue(`${own.content}追記`)
+  await expect(page.getByText(other.content)).toBeVisible()
+})
+
+test('「ありがとう」とブックマークは、続けて押しても1回だけ送る', async ({ page }) => {
+  await openLecture(page, [{ ...otherReview, is_own: false, thanked: false }])
+  const sent: string[] = []
+  let respond = () => {}
+  for (const pattern of ['**/api/v1/reviews/*/thanks', `**${path}/bookmarks`]) {
+    await page.route(pattern, async route => {
+      if (route.request().method() === 'GET') return route.fallback()
+      sent.push(route.request().url().split('/').pop()!)
+      await new Promise<void>(resolve => { respond = resolve })
+      await route.fulfill({ json: { thanked: true, thanks_count: 2, bookmarked: true } })
+    })
+  }
+  for (const [name, done] of [[/ありがとう/, /ありがとう済み/], ['ブックマーク', 'ブックマーク済み']] as const) {
+    await page.getByRole('button', { name }).click()
+    // 待つ間もフォーカスを外さないよう、ボタンは disabled にしていない。処理の側で断る
+    const waiting = page.getByRole('button', { name: '処理中' })
+    for (let i = 0; i < 2; i++) await waiting.dispatchEvent('click')
+    respond()
+    await expect(page.getByRole('button', { name: done })).toBeVisible()
+  }
+  expect(sent).toEqual(['thanks', 'bookmarks'])
+})
+
 test('レビューを編集して別の画面へ移り、「戻る」で開いても、編集後の内容を表示する', async ({ page }) => {
   const own = { ...ownReview, is_own: true, thanked: false }
   const content = '編集した後の本文です。戻ってきたときにも、この内容が表示されることを確認します。'
@@ -80,7 +119,7 @@ test('レビューを編集して別の画面へ移り、「戻る」で開い�
 test('ぼかして見せる架空の文章を、本物のレビューとして読み上げない', async ({ page }) => {
   await mockSession(page, { authenticated: false })
   await mockLectureDetail(page, fixtures.lectureResponse)
-  await mockReviews(page, [ownReview, { ...otherReview, content: fixtures.secondReviewPreview }], false)
+  await mockReviews(page, [ownReview, { ...otherReview, content: fixtures.secondReviewPreview }], { accessGranted: false })
   await page.goto(path)
   await expect(page.getByRole('button', { name: /レビューして閲覧する/ })).toBeVisible()
   await expect(page.getByText('この授業は非常に興味深く')).toHaveCount(1)

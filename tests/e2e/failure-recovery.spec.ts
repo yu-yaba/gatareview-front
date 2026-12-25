@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
   buildLectureReviewsResponse, fixtures, mockHomePageData, mockLectureDetail, mockLectureReviews, mockSession,
 } from './review-access.helpers'
@@ -59,6 +59,52 @@ test('ログイン状態の最初の取得に失敗しても、ログイン画�
   await page.goto('/mypage')
   await expect(page.getByText(fixtures.mypageResponse.user.email)).toBeVisible()
   expect(visited).not.toContain('/auth/signin')
+})
+
+// ログイン中でも、確認に2回続けて失敗すると、仮に未ログインとして画面を使えるようにする
+async function startReviewWithoutSession(page: Page) {
+  const session = { unavailable: true }
+  await page.clock.install()
+  await mockSession(page, loggedIn)
+  await mockLectureDetail(page, fixtures.lectureResponse)
+  await page.route('https://www.google.com/recaptcha/**', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: "window.grecaptcha = { ready: run => run(), execute: async () => 'test-token' }",
+  }))
+  await page.route('**/api/auth/session**', route => session.unavailable
+    ? route.fulfill({ status: 500, json: {} }) : route.fallback())
+  await page.goto(`/lectures/${fixtures.lectureId}/review`)
+  await page.locator('#content').fill(fixtures.secondReview.content)
+  await page.clock.fastForward(1_000)
+  await expect(page.getByRole('banner').getByRole('link', { name: 'ログイン' })).toBeVisible()
+  session.unavailable = false
+}
+const accountLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /マイページ/ })
+
+test('ログイン状態を確認できない間に書いたレビューは、後で確認できても消えない', async ({ page }) => {
+  await startReviewWithoutSession(page)
+  await page.clock.fastForward(10_000)
+  await expect(accountLink(page)).toBeVisible()
+  await expect(page.locator('#content')).toHaveValue(fixtures.secondReview.content)
+})
+
+test('ログイン状態を確認できない間の投稿は、断った後に確認し直し、もう一度押すと投稿できる', async ({ page }) => {
+  const senders: Array<string | undefined> = []
+  await page.route('**/api/v1/lectures/*/reviews', route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    senders.push(route.request().headers().authorization)
+    return route.fulfill({ status: 201, json: { success: true, review: fixtures.secondReview } })
+  })
+  await startReviewWithoutSession(page)
+  const submit = page.getByRole('button', { name: 'レビューを投稿' })
+  await submit.click()
+  await expect(page.getByText('ログイン状態が変わりました')).toBeVisible()
+  await expect(accountLink(page)).toBeVisible()
+  await expect(page.locator('#content')).toHaveValue(fixtures.secondReview.content)
+  expect(senders).toEqual([])
+  await submit.click()
+  await expect(page).toHaveURL(new RegExp(`/lectures/${fixtures.lectureId}$`))
+  expect(senders).toEqual([`Bearer ${loggedIn.backendToken}`])
 })
 
 test('次のページへ移るときにログイン状態を確認できなくても、認証エラーにせず再試行できる', async ({ page }) => {

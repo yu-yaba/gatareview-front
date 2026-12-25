@@ -10,7 +10,7 @@ export default function LinkPending() {
     <FaSpinner
       aria-hidden="true"
       data-pending={pending}
-      className={`absolute right-3 top-3 h-5 w-5 animate-spin text-green-600 transition-opacity ${pending ? 'opacity-100 delay-200' : 'opacity-0'}`}
+      className={`absolute bottom-3 right-3 h-5 w-5 animate-spin text-green-600 transition-opacity ${pending ? 'opacity-100 delay-200' : 'opacity-0'}`}
     />
   );
 }

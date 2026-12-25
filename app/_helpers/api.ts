@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios'
 import * as Sentry from '@sentry/nextjs'
 import { CreateReviewResponse } from '../_types/ReviewSchema'
+import { SESSION_MISMATCH_EVENT } from './sessionRefetch'
 
 // API ベースURL
 const API_BASE_URL = process.env.NEXT_PUBLIC_ENV ? `${process.env.NEXT_PUBLIC_ENV}/api/v1` : 'http://localhost:3001/api/v1'
@@ -22,7 +23,7 @@ export interface SessionBoundRequestConfig extends AxiosRequestConfig {
 
 export class SessionChangedError extends Error {
   constructor() {
-    super('アカウントが変更されました。内容を確認して再度お試しください。')
+    super('ログイン状態が変わりました。内容を確認して、もう一度お試しください。')
     this.name = 'SessionChangedError'
   }
 }
@@ -62,7 +63,10 @@ apiClient.interceptors.request.use(async config => {
   const bound = config as typeof config & Partial<SessionBoundRequestConfig>
   const isBound = Object.prototype.hasOwnProperty.call(bound, 'expectedBackendToken')
   const token = await sessionToken(config.signal as AbortSignal | undefined)
-  if (isBound && token !== normalizeToken(bound.expectedBackendToken)) throw new SessionChangedError()
+  if (isBound && token !== normalizeToken(bound.expectedBackendToken)) {
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_MISMATCH_EVENT))
+    throw new SessionChangedError()
+  }
 
   // Cookie切替の通知がまだ届いていなくても、開始時と異なる権限では更新しない。
   if (token) config.headers.set('Authorization', `Bearer ${token}`)

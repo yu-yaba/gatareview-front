@@ -6,10 +6,10 @@ interface PaginationProps {
   onPageChange: (page: number) => void
 }
 
-const base = 'flex h-11 min-w-10 items-center justify-center rounded-xl border px-2 text-sm font-bold transition-colors sm:min-w-12'
+const base = 'flex h-11 min-w-8 items-center justify-center rounded-xl border px-0.5 text-sm min-[375px]:min-w-9 font-bold transition-colors sm:min-w-12 sm:px-2'
 const idle = `${base} border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50`
 
-// 両端と、いまのページの前後だけを並べる（ページ数が増えても、スマホの幅に収まるようにする）
+// 両端と、いまのページの前後だけを並べる（ページ数が3桁でも、スマホの幅で1行に収まるようにする）
 export default function Pagination({ currentPage, totalPages, onPageChange }: PaginationProps) {
   if (totalPages <= 1) return null
 
@@ -17,7 +17,7 @@ export default function Pagination({ currentPage, totalPages, onPageChange }: Pa
     .filter(page => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1)
 
   return (
-    <nav aria-label="ページ送り" className="mt-8 mb-6 flex flex-wrap items-center justify-center gap-1 sm:gap-2">
+    <nav aria-label="ページ送り" className="mt-8 mb-6 flex flex-wrap items-center justify-center gap-0.5 sm:gap-2">
       <button type="button" onClick={() => onPageChange(currentPage - 1)} disabled={currentPage <= 1} className={idle}>
         <FaChevronLeft className="h-4 w-4 sm:mr-1" aria-hidden="true" />
         <span className="sr-only sm:not-sr-only">前へ</span>

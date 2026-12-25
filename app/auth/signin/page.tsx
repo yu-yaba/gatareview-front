@@ -34,8 +34,9 @@ function SignInPageContent() {
   const searchParams = useSearchParams()
   const errorCode = searchParams.get('error')
   const [signInError, setSignInError] = useState<string | null>(() => signInErrorMessage(errorCode))
-  // ログイン後の戻り先。別のサイトへ移動させる細工を防ぐため、ログインの案内がある授業詳細だけを受け付ける
-  const destination = /^\/lectures\/\d+$/.exec(searchParams.get('callbackUrl') ?? '')?.[0] ?? '/mypage'
+  // ログイン後の戻り先。別のサイトへ移動させる細工を防ぐため、ログインの案内がある授業詳細だけを受け付ける。
+  // Google での操作をキャンセルすると、NextAuth が「https://〜」を付けて返すので、パスだけを使う
+  const destination = /^(?:https?:\/\/[^/?#]+)?(\/lectures\/\d+)$/.exec(searchParams.get('callbackUrl') ?? '')?.[1] ?? '/mypage'
 
   useEffect(() => {
     setSignInError(signInErrorMessage(errorCode))

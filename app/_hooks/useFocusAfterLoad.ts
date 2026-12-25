@@ -14,6 +14,7 @@ export function useFocusAfterLoad<T extends HTMLElement>(isLoading: boolean, res
     target.current?.focus({ preventScroll: true })
   }, [isLoading, results])
 
-  const requestFocus = useCallback((mode: 'focus' | 'scroll') => { requested.current = mode }, [])
+  // null は取り消し。読み込み中に入力を始めた人の、カーソルを奪わないため
+  const requestFocus = useCallback((mode: 'focus' | 'scroll' | null) => { requested.current = mode }, [])
   return { target, requestFocus }
 }

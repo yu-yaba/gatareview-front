@@ -13,6 +13,7 @@ import { PartialComment } from '../../_components/ReviewAccessBlur';
 import ReviewPromptModal from '../../_components/ReviewPromptModal';
 import { useSession } from 'next-auth/react';
 import { useAuth } from '../../_hooks/useAuth';
+import { useFocusAfterLoad } from '../../_hooks/useFocusAfterLoad';
 import AffiliateSlot from '../../_components/AffiliateSlot';
 import { ANONYMOUS_REVIEW_VIEWER, getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
 import { averageRating } from '@/app/_helpers/averageRating';
@@ -30,6 +31,13 @@ interface LectureDetailClientProps {
   initialReviewsError: string | null;
 }
 
+type ReviewsState = LectureReviewsResponse & { avgRating: string };
+
+// 「ありがとう」と編集を反映した、最後の表示内容。別の画面から「戻る」で開くと、Next.js は前に受け取った
+// initialReviews をそのまま渡すので、同じものが来たら操作前の表示に戻さず、最後の表示内容から始める。
+// サーバーから取り直す方法だと、通信が切れたときにページごと「オフラインです」に変わる
+const lastShown = new WeakMap<ReviewSchema[], ReviewsState>();
+
 const LectureDetailClient = ({
   initialViewerKey,
   lecture,
@@ -39,15 +47,23 @@ const LectureDetailClient = ({
   initialAvgRating,
   initialReviewsError,
 }: LectureDetailClientProps) => {
-  const [reviews, setReviews] = useState<LectureReviewsResponse & { avgRating: string }>({
+  const [reviews, setReviews] = useState<ReviewsState>(() => lastShown.get(initialReviews) ?? {
     reviews: initialReviews,
     avgRating: initialAvgRating,
     access: initialAccess,
   });
+  useEffect(() => { lastShown.set(initialReviews, reviews); }, [initialReviews, reviews]);
+  const [reviewsError, setReviewsError] = useState(initialReviewsError);
+  // 「再試行」で取得できたら、その結果を表示する
+  if (reviewsError && !initialReviewsError) {
+    setReviewsError(null);
+    setReviews({ reviews: initialReviews, avgRating: initialAvgRating, access: initialAccess });
+  }
   const [editingReview, setEditingReview] = useState<ReviewSchema | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isReviewPromptModalOpen, setIsReviewPromptModalOpen] = useState(false);
   const [isRetrying, startRetry] = useTransition();
+  const { target: reviewList, requestFocus } = useFocusAfterLoad<HTMLDivElement>(isRetrying);
 
   const { data: session, status } = useSession();
   const { user, isAuthenticated } = useAuth();
@@ -82,8 +98,19 @@ const LectureDetailClient = ({
 
   const canViewReviews = reviews.access.access_granted;
 
-  // 別の画面から「戻る」で開いたときに、ブラウザに残っている操作前の画面を出さない
-  const refreshCachedPage = () => router.refresh();
+  const retry = () => {
+    if (isRetrying) return;
+    requestFocus('focus');
+    startRetry(() => router.refresh());
+  };
+
+  const handleThanksChange = (reviewId: number, thanked: boolean, thanksCount: number) => {
+    setReviews(current => ({
+      ...current,
+      reviews: current.reviews.map(review =>
+        review.id === reviewId ? { ...review, thanked, thanks_count: thanksCount } : review),
+    }));
+  };
 
   // レビュー編集機能
   const handleEditReview = (review: ReviewSchema) => {
@@ -103,7 +130,6 @@ const LectureDetailClient = ({
     });
     setIsEditModalOpen(false);
     setEditingReview(null);
-    refreshCachedPage();
   };
 
   if (!viewerMatches) {
@@ -120,18 +146,17 @@ const LectureDetailClient = ({
             lectureId={lectureId}
             avgRating={reviews.avgRating}
             reviewCount={reviews.reviews.length}
-            reviewsError={initialReviewsError}
+            reviewsError={reviewsError}
           />
 
           {/* レビュー一覧セクション */}
           <div className="max-w-6xl mx-auto relative">
-            {initialReviewsError && (
+            {reviewsError && (
               <div role="alert" className="mb-6 rounded-3xl border border-red-200 bg-red-50 px-6 py-5 text-red-700 shadow-xs">
-                <p>{initialReviewsError}</p>
-                {/* 取得できたら、page.tsx の key が変わってこの画面を作り直す */}
+                <p>{reviewsError}</p>
                 <button
                   type="button"
-                  onClick={() => startRetry(() => router.refresh())}
+                  onClick={retry}
                   aria-disabled={isRetrying}
                   className="mt-3 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold hover:bg-red-100"
                 >
@@ -141,7 +166,7 @@ const LectureDetailClient = ({
             )}
 
             {/* レビューカード */}
-            {!initialReviewsError && <div className="space-y-6">
+            {!reviewsError && <div ref={reviewList} tabIndex={-1} role="region" aria-label="レビュー" className="space-y-6 outline-hidden">
               {reviews.reviews && reviews.reviews.map((review: ReviewSchema, index: number) => (
                 <div
                   key={review.id}
@@ -271,7 +296,7 @@ const LectureDetailClient = ({
                         initialThanked={review.thanked}
                         initialThanksCount={review.thanks_count}
                         isOwnReview={review.is_own}
-                        onThanksChange={refreshCachedPage}
+                        onThanksChange={(thanked, count) => handleThanksChange(review.id, thanked, count)}
                       />
 
                       {/* 報告ボタン（全ユーザーに表示） */}
@@ -296,7 +321,7 @@ const LectureDetailClient = ({
             </div>}
 
             {/* レビューがない場合の表示 */}
-            {!initialReviewsError && reviews.reviews.length === 0 && (
+            {!reviewsError && reviews.reviews.length === 0 && (
               <div className="text-center py-16">
                 <div className="mb-4">
                   <FaComments className="mx-auto text-5xl text-gray-300" />

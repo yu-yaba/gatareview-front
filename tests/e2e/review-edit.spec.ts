@@ -83,16 +83,18 @@ test.describe('マイページの編集画面', () => {
     await expect(modal(page).getByLabel('開講')).toHaveValue('前期')
   })
 
-  test('変えた項目だけを送る', async ({ page }) => {
+  test('変えた項目だけを送り、一覧にも反映する', async ({ page }) => {
     let sent: unknown
+    const content = `${review.content}追記`
     await openEditor(page, route => {
       sent = route.request().postDataJSON()
-      return route.fulfill({ json: { success: true, review: { ...review, attendance: 'なし' } } })
+      return route.fulfill({ json: { success: true, review: { ...review, content } } })
     })
-    await modal(page).getByLabel('出席確認').selectOption('なし')
+    await modal(page).getByLabel('レビュー内容').fill(content)
     await modal(page).getByRole('button', { name: '更新', exact: true }).click()
     await expect(modal(page)).toHaveCount(0)
-    expect(sent).toEqual({ review: { attendance: 'なし' } })
+    expect(sent).toEqual({ review: { content } })
+    await expect(page.getByText(content)).toBeVisible()
   })
 
   test('書きかけの内容は、Esc を押しても確認なしに消えない', async ({ page }) => {
@@ -120,20 +122,58 @@ test.describe('マイページの編集画面', () => {
     await expect(modal(page).getByLabel('レビュー内容')).toHaveValue(`${review.content}追記`)
   })
 
-  test('保存の応答を待つ間は閉じない', async ({ page }) => {
-    let respond = () => {}
-    const held = new Promise<void>(resolve => { respond = resolve })
-    await openEditor(page, async route => {
-      await held
-      await route.fulfill({ json: { success: true, review } })
+  for (const action of ['更新', '削除']) {
+    test(`${action}の応答を待つ間は閉じず、届かなければ、理由を出して閉じられるようにする`, async ({ page }) => {
+      page.on('dialog', dialog => dialog.accept())
+      await page.clock.install()
+      await openEditor(page, () => {}) // 応答しない
+      await modal(page).getByLabel('出席確認').selectOption('なし')
+      await modal(page).getByRole('button', { name: action, exact: true }).click()
+      await expect(modal(page).getByRole('button', { name: `${action}中...` })).toBeVisible()
+      await expect(modal(page).getByRole('button', { name: '閉じる' })).toBeDisabled()
+      await expect(modal(page).getByRole('button', { name: 'キャンセル' })).toBeDisabled()
+      await modal(page).press('Escape')
+      await expect(modal(page)).toBeVisible()
+      await page.clock.fastForward(10_000)
+      await expect(modal(page).getByRole('alert')).toContainText(`${action}できたか確認できませんでした`)
+      await modal(page).press('Escape')
+      await expect(modal(page)).toHaveCount(0)
     })
-    await modal(page).getByLabel('出席確認').selectOption('なし')
-    await modal(page).getByRole('button', { name: '更新', exact: true }).click()
-    await expect(modal(page).getByRole('button', { name: '更新中...' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await modal(page).getByRole('button', { name: '閉じる' }).click()
-    await expect(modal(page)).toBeVisible()
-    respond()
+  }
+
+  test('応答だけが届かなかった後に元の値へ戻しても、もう一度送る', async ({ page }) => {
+    const sent: unknown[] = []
+    await openEditor(page, route => {
+      sent.push(route.request().postDataJSON().review)
+      return sent.length === 1 ? route.abort('connectionreset') : route.fulfill({ json: { success: true, review } })
+    })
+    const update = modal(page).getByRole('button', { name: '更新', exact: true })
+    await modal(page).getByLabel('教科書').selectOption('不要')
+    await update.click()
+    await expect(modal(page).getByRole('alert')).toContainText('更新できたか確認できませんでした')
+    // サーバーでは「不要」に変わっている可能性がある
+    await modal(page).getByLabel('教科書').selectOption('必要')
+    await update.click()
     await expect(modal(page)).toHaveCount(0)
+    expect(sent).toEqual([{ textbook: '不要' }, { textbook: '必要' }])
+  })
+
+  test('何も変えずに「更新」を押すと、送らずに閉じる', async ({ page }) => {
+    let requests = 0
+    await openEditor(page, route => {
+      requests += 1
+      return route.fulfill({ json: { success: true, review } })
+    })
+    await modal(page).getByRole('button', { name: '更新', exact: true }).click()
+    await expect(modal(page)).toHaveCount(0)
+    expect(requests).toBe(0)
+  })
+
+  test('もう削除されていたレビューの削除は、成功として扱う', async ({ page }) => {
+    page.on('dialog', dialog => dialog.accept())
+    await openEditor(page, route => route.fulfill({ status: 404, json: { error: 'レビューが見つかりません' } }))
+    await modal(page).getByRole('button', { name: '削除', exact: true }).click()
+    await expect(modal(page)).toHaveCount(0)
+    await expect(page.getByRole('link', { name: review.lecture.title })).toHaveCount(0)
   })
 })

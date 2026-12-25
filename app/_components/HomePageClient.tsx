@@ -294,7 +294,7 @@ const ReviewCounter = memo<ReviewCounterProps>(({ displayedCount, countingStarte
                 <span className={`genius-number text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-bold bg-linear-to-br from-green-600 via-green-500 to-green-600 bg-clip-text text-transparent ${countingStarted ? '' : 'opacity-0'}`}>
                   {displayedCount}
                 </span>
-                <span className="ml-2 lg:ml-3 text-lg lg:text-xl xl:text-2xl text-gray-700 font-medium transform group-hover:translate-y-1 transition-transform duration-700">件</span>
+                <span className={`ml-2 lg:ml-3 text-lg lg:text-xl xl:text-2xl text-gray-700 font-medium transform group-hover:translate-y-1 transition-transform duration-700 ${countingStarted ? '' : 'opacity-0'}`}>件</span>
               </>
             )}
           </div>

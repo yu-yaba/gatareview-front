@@ -211,6 +211,7 @@ const NewReviewPage = () => {
   const handleSearchInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setSearchWord(value);
+    requestFocus(null);
     abortControllerRef.current?.abort();
     setIsLoading(false);
     if (value.trim()) debouncedFetchLectures(value);
@@ -222,13 +223,13 @@ const NewReviewPage = () => {
       setHasSearched(false);
       commitSearch('', 1, { replace: true });
     }
-  }, [debouncedFetchLectures, commitSearch]);
+  }, [debouncedFetchLectures, commitSearch, requestFocus]);
 
   const handlePageChange = useCallback((page: number) => {
-    if (!lastSearchTerm) return;
+    if (!lastSearchTerm || page === currentPage) return;
     requestFocus('scroll');
     commitSearch(lastSearchTerm, page);
-  }, [lastSearchTerm, commitSearch, requestFocus]);
+  }, [lastSearchTerm, currentPage, commitSearch, requestFocus]);
 
   // 講義選択ハンドラー
   const handleLectureSelect = useCallback((lecture: LectureSchema) => {

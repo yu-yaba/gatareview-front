@@ -78,7 +78,7 @@ async function LectureWithReviews({ id, lecture, backendToken, viewerUserId }: {
 
   return (
     <LectureDetailClient
-      key={`${lecture.id}:${reviewViewerKey}:${reviewsError ? 'failed' : 'loaded'}`}
+      key={`${lecture.id}:${reviewViewerKey}`}
       initialViewerKey={reviewViewerKey}
       lecture={lecture}
       lectureId={lecture.id}

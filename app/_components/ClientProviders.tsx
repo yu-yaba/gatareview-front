@@ -9,13 +9,15 @@ interface ClientProvidersProps {
   children: ReactNode
 }
 
-function SessionBoundary({ children }: ClientProvidersProps) {
+function SessionBoundary({ children, isProvisional }: ClientProvidersProps & { isProvisional: boolean }) {
   const { data: session, status } = useSession()
   const backendToken = session?.backendToken || null
   const [identity, setIdentity] = useState({ backendToken: null as string | null, initialized: false, version: 0 })
 
   // Reset private client state and pending component updates when accounts or tokens change.
-  if (status !== 'loading' && (!identity.initialized || identity.backendToken !== backendToken)) {
+  // 仮に未ログインとして表示している間は、基準にする利用者を決めない。決めると、後でログイン中と
+  // 分かったときに「利用者が変わった」とみなして画面を作り直し、書きかけのレビューが消える
+  if (status !== 'loading' && !isProvisional && (!identity.initialized || identity.backendToken !== backendToken)) {
     setIdentity({ backendToken, initialized: true, version: identity.version + (identity.initialized ? 1 : 0) })
   }
 
@@ -23,7 +25,7 @@ function SessionBoundary({ children }: ClientProvidersProps) {
 }
 
 function ConfirmedSession({ children }: ClientProvidersProps) {
-  const { value, expiredCount } = useConfirmedSession()
+  const { value, expiredCount, isProvisional } = useConfirmedSession()
 
   // 画面を作り直した後に表示する（作り直す前の通知欄に出すと、一緒に消える）
   useEffect(() => {
@@ -32,7 +34,7 @@ function ConfirmedSession({ children }: ClientProvidersProps) {
 
   return (
     <SessionContext.Provider value={value}>
-      <SessionBoundary>{children}</SessionBoundary>
+      <SessionBoundary isProvisional={isProvisional}>{children}</SessionBoundary>
     </SessionContext.Provider>
   )
 }

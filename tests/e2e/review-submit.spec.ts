@@ -43,6 +43,53 @@ test('reCAPTCHA を読み込めないと理由を表示し、つながった後�
   expect(tokens).toEqual(['test-token'])
 })
 
+test('reCAPTCHA の本体だけ読み込めなかったときも、押し直すと読み込み直して投稿できる', async ({ page }) => {
+  let loads = 0
+  await page.clock.install()
+  await page.route('https://www.google.com/recaptcha/**', route => route.fulfill({
+    contentType: 'text/javascript',
+    // 最初の読み込みは、本体（gstatic.com）が届かず ready が呼ばれないままの状態
+    body: ++loads === 1
+      ? 'window.grecaptcha = { ready() {} }'
+      : "window.grecaptcha = { ready: run => run(), execute: async () => 'test-token' }",
+  }))
+  await page.route('**/api/v1/lectures/*/reviews', route => route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { success: true, review: fixtures.firstReview } })
+    : route.fallback())
+  await page.goto(form)
+  await page.locator('#content').fill(content)
+  await submit(page).click()
+  await expect(page.getByRole('button', { name: '投稿中' })).toBeVisible()
+  await page.clock.fastForward(10_000)
+  await expect(alertText(page, 'reCAPTCHA')).toContainText('入力した内容は残っています')
+
+  await submit(page).click()
+  await expect(page).toHaveURL(new RegExp(`/lectures/${fixtures.lectureId}$`))
+})
+
+test('投稿できてから授業のページへ移るまでの間は、もう一度投稿できない', async ({ page }) => {
+  let posts = 0
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await mockRecaptcha(page)
+  await page.route('**/api/v1/lectures/*/reviews', route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    posts += 1
+    return route.fulfill({ status: 201, json: { success: true, review: fixtures.firstReview } })
+  })
+  await page.route(url => url.pathname === `/lectures/${fixtures.lectureId}`, async route => {
+    await held
+    await route.continue()
+  })
+  await page.goto(form)
+  await page.locator('#content').fill(content)
+  await submit(page).click()
+  await expect(page.getByRole('button', { name: '投稿しました' })).toBeDisabled()
+  release()
+  await expect(page).toHaveURL(new RegExp(`/lectures/${fixtures.lectureId}$`))
+  expect(posts).toBe(1)
+})
+
 for (const [name, fail] of [
   ['応答が届かない', { abort: true }],
   ['サーバーがエラーを返す', { abort: false }],

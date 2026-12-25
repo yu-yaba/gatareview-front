@@ -32,6 +32,7 @@ function apiFixture(t, fetchFixture) {
     'next-auth/react': {
       getSession: async () => { throw new Error('Bound mutations must check the session response directly') },
     },
+    './sessionRefetch': loadSource('app/_helpers/sessionRefetch.ts', {}),
   })
   api.default.defaults.adapter = async config => {
     requests.push({ method: config.method, url: config.url, authorization: config.headers.get('Authorization'), body: JSON.parse(config.data) })
@@ -101,6 +102,18 @@ for (const [name, response] of [
     assert.equal(requests.length, 0)
   })
 }
+
+test('review mutation gives up when the session check never answers', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { api, requests } = apiFixture(t, (_url, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(new DOMException('Timed out', 'AbortError')), { once: true })
+  }))
+  const pending = assert.rejects(api.reviewApi.createReview('3886', reviewBody, { expectedBackendToken: null }))
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(10_000)
+  await pending
+  assert.equal(requests.length, 0)
+})
 
 test('a cancelled review mutation never reaches the Axios adapter', async t => {
   const controller = new AbortController()
@@ -200,6 +213,16 @@ test('mutation hook captures initial identity and aborts it after an account cha
   assert.equal(started.signal.aborted, true)
   assert.equal(next.expectedBackendToken, 'local-account-B')
   fixture.unmount()
+})
+
+test('mutation hook leaves an unconfirmed anonymous submission to the check before posting', () => {
+  const fixture = hookFixture(anonymous)
+  const started = fixture.render().beginMutation()
+  fixture.render(authenticated('local-account-A'))
+  assert.equal(started.expectedBackendToken, null)
+  assert.equal(started.signal.aborted, false)
+  fixture.unmount()
+  assert.equal(started.signal.aborted, true)
 })
 
 test('mutation hook aborts pending work when its component unmounts', () => {

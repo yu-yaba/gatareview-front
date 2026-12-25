@@ -45,6 +45,9 @@ const SELECT_FIELDS = [
   },
 ] as const
 
+// 応答がないと、画面を閉じられないまま待ち続けるため、待つ時間を区切る
+const RESPONSE_TIMEOUT_MS = 10_000
+
 export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDelete }: ReviewEditModalProps) {
   const { data: session } = useSession()
   const reviewYearOptions = useMemo(() => [...getReviewYearOptions(), 'その他・不明'], [])
@@ -53,6 +56,8 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
   const [isDeleting, setIsDeleting] = useState(false)
   const [contentError, setContentError] = useState('')
   const [requestError, setRequestError] = useState('')
+  // 送ったが応答が届かず、保存されたか分からない項目。画面で元の値に戻しても、もう一度送る
+  const [unconfirmedFields, setUnconfirmedFields] = useState<string[]>([])
   const [formData, setFormData] = useState({
     rating: review.rating,
     content: review.content,
@@ -67,14 +72,16 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
 
   // 変えた項目だけを送る。別のタブや端末で保存した内容を、この画面の古い値で上書きしないため
   const changes = Object.fromEntries(Object.entries(formData)
-    .filter(([field, value]) => (value ?? '') !== (review[field as keyof typeof formData] ?? '')))
+    .filter(([field, value]) => unconfirmedFields.includes(field) || (value ?? '') !== (review[field as keyof typeof formData] ?? '')))
   const hasChanges = Object.keys(changes).length > 0
+  // 応答を待つ間に閉じて別のレビューを開くと、応答が届いたときにそちらが閉じてしまう
+  const isWaiting = isLoading || isDeleting
 
   const requestClose = () => {
-    // 応答を待つ間に閉じて別のレビューを開くと、応答が届いたときにそちらが閉じてしまう
-    if (isLoading || isDeleting) return
+    if (isWaiting) return
     // 背景のクリックや Esc でも閉じるため、書きかけの内容が確認なしに消えないようにする
-    if (hasChanges && !window.confirm('変更は保存されていません。編集をやめますか？')) return
+    const state = unconfirmedFields.length > 0 ? '更新できたか確認できていません。' : '変更は保存されていません。'
+    if (hasChanges && !window.confirm(`${state}編集をやめますか？`)) return
     onClose()
   }
 
@@ -108,7 +115,8 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
           'Authorization': `Bearer ${session.backendToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ review: changes })
+        body: JSON.stringify({ review: changes }),
+        signal: AbortSignal.timeout(RESPONSE_TIMEOUT_MS),
       })
       if (res.status === 401) {
         void handleBackendUnauthorized(session.backendToken)
@@ -126,7 +134,8 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
       }
     } catch (err) {
       console.error('レビューの更新に失敗:', err)
-      setRequestError('通信に失敗し、更新できませんでした。通信状態を確認して、もう一度お試しください。')
+      setUnconfirmedFields(Object.keys(changes))
+      setRequestError('更新できたか確認できませんでした。通信状態を確認して、もう一度「更新」を押してください。入力した内容は残っています。')
     } finally {
       setIsLoading(false)
     }
@@ -159,10 +168,12 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
         headers: {
           'Authorization': `Bearer ${session.backendToken}`,
           'Content-Type': 'application/json',
-        }
+        },
+        signal: AbortSignal.timeout(RESPONSE_TIMEOUT_MS),
       })
       
-      if (res.ok) {
+      // 404 は、応答が届かなかった前回の操作や、別の端末で、もう削除されている
+      if (res.ok || res.status === 404) {
         if (onDelete) {
           onDelete(review.id)
         }
@@ -176,7 +187,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
       }
     } catch (err) {
       console.error('レビューの削除に失敗:', err)
-      setRequestError('通信に失敗し、削除できませんでした。通信状態を確認して、もう一度お試しください。')
+      setRequestError('削除できたか確認できませんでした。通信状態を確認して、もう一度「削除」を押してください。')
     } finally {
       setIsDeleting(false)
     }
@@ -198,8 +209,9 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
         <button
           type="button"
           onClick={requestClose}
+          disabled={isWaiting}
           aria-label="閉じる"
-          className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+          className="p-2 hover:bg-gray-100 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <FaTimes className="w-5 h-5 text-gray-500" aria-hidden="true" />
         </button>
@@ -319,7 +331,8 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
           <button
             type="button"
             onClick={requestClose}
-            className="flex-1 px-8 py-4 bg-white/95 backdrop-blur-md border border-gray-300 text-gray-700 font-bold rounded-2xl hover:bg-gray-50 transform hover:scale-105 transition-all duration-300 shadow-lg hover:shadow-xl flex items-center justify-center relative overflow-hidden group"
+            disabled={isWaiting}
+            className="flex-1 px-8 py-4 bg-white/95 backdrop-blur-md border border-gray-300 text-gray-700 font-bold rounded-2xl hover:bg-gray-50 transform hover:scale-105 transition-all duration-300 shadow-lg hover:shadow-xl flex items-center justify-center relative overflow-hidden group disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:scale-100"
           >
             <div className="absolute inset-0 bg-linear-to-r from-gray-50 to-gray-100 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
             <FaTimes className="mr-2 relative z-10" />
@@ -331,7 +344,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
             <button
               type="button"
               onClick={handleDelete}
-              disabled={isDeleting || isLoading}
+              disabled={isWaiting}
               className="flex-1 px-8 py-4 bg-linear-to-r from-red-500 to-red-600 text-white font-bold rounded-2xl hover:from-red-600 hover:to-red-700 transform hover:scale-105 transition-all duration-300 shadow-2xl hover:shadow-red-500/25 flex items-center justify-center relative overflow-hidden group disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:scale-100"
             >
               <div className="absolute inset-0 bg-linear-to-r from-red-400 to-red-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
@@ -347,7 +360,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
           
           <button
             type="submit"
-            disabled={isLoading || isDeleting}
+            disabled={isWaiting}
             className="flex-1 px-8 py-4 bg-linear-to-r from-green-500 to-green-600 text-white font-bold rounded-2xl hover:from-green-600 hover:to-green-700 transform hover:scale-105 transition-all duration-300 shadow-2xl hover:shadow-green-500/25 flex items-center justify-center relative overflow-hidden group disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:scale-100"
           >
             <div className="absolute inset-0 bg-linear-to-r from-green-400 to-green-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>

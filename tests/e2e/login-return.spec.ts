@@ -35,14 +35,32 @@ test('授業詳細のログイン案内からログインすると、同じ授�
   expect(new URL(returnTo!, page.url()).pathname).toBe(`/lectures/${fixtures.lectureId}`)
 })
 
+test('レビュー閲覧の案内と、別のアカウントでのログインでも、戻り先を引き継ぐ', async ({ page }) => {
+  const returnTo = `callbackUrl=${encodeURIComponent(`/lectures/${fixtures.lectureId}`)}`
+  await mockSession(page, { authenticated: false })
+  await mockLectureDetail(page, fixtures.lectureResponse)
+  await mockLectureReviews(page, buildLectureReviewsResponse({
+    restrictionEnabled: true, accessGranted: false, reviews: [fixtures.firstReview, fixtures.secondReview], maskContent: true,
+  }))
+  await page.goto(`/lectures/${fixtures.lectureId}`)
+  await page.getByRole('button', { name: /レビューして閲覧する/ }).click()
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'ログインする' })).toHaveAttribute('href', `/auth/signin?${returnTo}`)
+  await page.goto(`/auth/signin?${returnTo}`)
+  await expect(page.locator('a[href*="force=true"]')).toHaveAttribute('href', `/auth/signin?force=true&${returnTo}`)
+})
+
 test('ログイン後の戻り先は授業詳細だけを受け付け、それ以外はマイページへ移る', async ({ page }) => {
   await mockSession(page, loggedIn)
   await mockLectureDetail(page, fixtures.lectureResponse)
   await page.route('**/api/v1/mypage', route => route.fulfill({ json: fixtures.mypageResponse }))
-  await page.goto(`/auth/signin?${new URLSearchParams({ callbackUrl: `/lectures/${fixtures.lectureId}` })}`)
-  await expect(page).toHaveURL(new RegExp(`/lectures/${fixtures.lectureId}$`))
+  const lecturePath = `/lectures/${fixtures.lectureId}`
+  // Google での操作をキャンセルすると「https://〜」が付く。どのサイトの URL でも、パスだけを使う
+  for (const callbackUrl of [lecturePath, `https://example.invalid${lecturePath}`]) {
+    await page.goto(`/auth/signin?${new URLSearchParams({ callbackUrl })}`)
+    await expect(page, callbackUrl).toHaveURL(lecturePath)
+  }
   for (const callbackUrl of [
-    '//example.invalid', '/\\example.invalid', 'https://example.invalid/lectures/1', 'javascript:alert(1)',
+    '//example.invalid', '/\\example.invalid', 'https://example.invalid/mypage', 'javascript:alert(1)',
     '/lectures/1/../../auth/signout', '/lectures/1?next=//example.invalid', '/lectures/1\n',
   ]) {
     await page.goto(`/auth/signin?${new URLSearchParams({ callbackUrl })}`)

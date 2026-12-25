@@ -461,23 +461,22 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
 
   // 詳細検索の欄は検索すると閉じるので、効いている条件を結果の上に並べ、1つずつ外せるようにする
   const appliedDetails = ([
-    ['period_year', '授業を受けた年', confirmedPeriodYear],
-    ['period_term', '開講期間', confirmedPeriodTerm],
-    ['textbook', '教科書', confirmedTextbook],
-    ['attendance', '出席確認', confirmedAttendance],
-    ['grading_type', '採点方法', confirmedGradingType],
-    ['content_difficulty', '単位取得難易度', confirmedContentDifficulty],
-    ['content_quality', '内容充実度', confirmedContentQuality],
-  ] as const).filter(([, , value]) => value);
+    ['period_year', 'periodYear', '授業を受けた年', confirmedPeriodYear, setTempPeriodYear, setConfirmedPeriodYear],
+    ['period_term', 'periodTerm', '開講期間', confirmedPeriodTerm, setTempPeriodTerm, setConfirmedPeriodTerm],
+    ['textbook', 'textbook', '教科書', confirmedTextbook, setTempTextbook, setConfirmedTextbook],
+    ['attendance', 'attendance', '出席確認', confirmedAttendance, setTempAttendance, setConfirmedAttendance],
+    ['grading_type', 'gradingType', '採点方法', confirmedGradingType, setTempGradingType, setConfirmedGradingType],
+    ['content_difficulty', 'contentDifficulty', '単位取得難易度', confirmedContentDifficulty, setTempContentDifficulty, setConfirmedContentDifficulty],
+    ['content_quality', 'contentQuality', '内容充実度', confirmedContentQuality, setTempContentQuality, setConfirmedContentQuality],
+  ] as const).filter(([, , , value]) => value);
 
-  const removeDetail = (key: SearchParamKey) => {
-    const params = new URLSearchParams(window.location.search);
-    params.delete(key);
-    params.delete('page');
-    const query = params.toString();
-    window.history.pushState(null, '', query ? `${pathname}?${query}` : pathname);
+  // 外す条件だけを変える。入力の途中で、まだ検索していないほかの条件は残す
+  const removeDetail = ([key, name, , , setTemp, setConfirmed]: typeof appliedDetails[number]) => {
+    setTemp('');
+    setConfirmed('');
+    updateURL({ [key]: '', page: 1 });
     requestFocus('focus');
-    fetchLectures(1, applyURLConditions(params));
+    fetchLectures(1, { [name]: '' });
   };
 
   // 選択変更ハンドラー（一時的な状態のみ更新）
@@ -935,14 +934,14 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
               </div>
               {appliedDetails.length > 0 && (
                 <ul aria-label="適用中の詳細条件" className="mt-3 flex flex-wrap justify-center gap-2 px-4">
-                  {appliedDetails.map(([key, label, value]) => (
-                    <li key={key}>
+                  {appliedDetails.map(detail => (
+                    <li key={detail[0]}>
                       <button
                         type="button"
-                        onClick={() => removeDetail(key)}
+                        onClick={() => removeDetail(detail)}
                         className="flex min-h-11 items-center gap-2 rounded-full border border-green-700 bg-white px-4 text-sm font-medium text-green-800 transition-colors hover:bg-green-50"
                       >
-                        {label}: {value}
+                        {detail[2]}: {detail[3]}
                         <FaTimes className="h-3 w-3" aria-hidden="true" />
                         <span className="sr-only">この条件を外す</span>
                       </button>

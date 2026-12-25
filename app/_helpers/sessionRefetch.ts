@@ -12,6 +12,9 @@ export function sessionRefetchInterval(expiresIn: number | null | undefined): nu
   return Math.min(Math.ceil(expiresIn) + AFTER_EXPIRY_SECONDS, MAX_INTERVAL_SECONDS)
 }
 
+// 投稿などの直前に確認したログイン状態が、画面の表示と違ったときに送るイベント。
+export const SESSION_MISMATCH_EVENT = 'gatareview:session-mismatch'
+
 // セッションを確認できなかったときに、確認し直すまでのミリ秒。続けて失敗したら間隔を広げる。
 export function sessionRetryDelay(failures: number): number {
   return Math.min(5_000 * 2 ** failures, 5 * 60_000)

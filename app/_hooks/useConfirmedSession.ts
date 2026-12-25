@@ -6,7 +6,7 @@ import { SessionContext, useSession } from 'next-auth/react'
 import { writeStorage } from '../_helpers/browserStorage'
 import { keepReviewDraft } from '../_helpers/reviewDraft'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
-import { sessionRefetchInterval, sessionRetryDelay } from '../_helpers/sessionRefetch'
+import { SESSION_MISMATCH_EVENT, sessionRefetchInterval, sessionRetryDelay } from '../_helpers/sessionRefetch'
 import { onSignedOut } from '../_helpers/signedOut'
 
 type SessionValue = NonNullable<ContextType<typeof SessionContext>>
@@ -69,6 +69,8 @@ export function useConfirmedSession() {
   const [lifetime, setLifetime] = useState<{ expiresIn: number | null }>({ expiresIn: null })
   const [retry, setRetry] = useState<{ delay: number } | null>(null)
   const [expiredCount, setExpiredCount] = useState(0)
+  // 確認できないまま、仮に未ログインとして表示しているか
+  const [isProvisional, setIsProvisional] = useState(false)
   const current = useRef<Session | null | undefined>(undefined)
   const endsAt = useRef(Infinity)
   const latestCheck = useRef(0)
@@ -76,8 +78,9 @@ export function useConfirmedSession() {
   // ログイン中か未ログインかを、サーバーの応答で一度でも確認できたか
   const confirmed = useRef(false)
 
-  const accept = useCallback((next: Session | null, { signedOut = false } = {}) => {
+  const accept = useCallback((next: Session | null, { signedOut = false, provisional = false } = {}) => {
     setRetry(null)
+    setIsProvisional(provisional)
     failures.current = 0
     const previous = current.current
     if (!next && !signedOut && previous && Date.now() + EXPIRY_MARGIN_MS >= endsAt.current) {
@@ -116,7 +119,7 @@ export function useConfirmedSession() {
     const first = before === undefined && failed === 0
     // 最初の確認に失敗したら、1秒後にもう一度確認する。それも失敗するか、応答がないまま時間切れになったら、
     // 未ログインとして画面を使えるようにする。その後も、確認できるまでは確認を続ける
-    if (before === undefined && (!first || Date.now() - startedAt >= CHECK_TIMEOUT_MS)) accept(null)
+    if (before === undefined && (!first || Date.now() - startedAt >= CHECK_TIMEOUT_MS)) accept(null, { provisional: true })
     failures.current = failed + 1
     setRetry({ delay: first ? 1_000 : sessionRetryDelay(failed) })
   }, [accept])
@@ -144,11 +147,18 @@ export function useConfirmedSession() {
     const onStorage = (event: StorageEvent) => {
       if (event.key === 'nextauth.message' && !liveSession.current) void check()
     }
+    // 仮に未ログインとして表示している間は、通信が戻ったときと、投稿などを断ったときにも確認する。
+    // 次の確認を待つと、その間は何度押しても断り続ける
+    const onChance = () => { if (!confirmed.current) void check() }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('storage', onStorage)
+    window.addEventListener('online', onChance)
+    window.addEventListener(SESSION_MISMATCH_EVENT, onChance)
     return () => {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('storage', onStorage)
+      window.removeEventListener('online', onChance)
+      window.removeEventListener(SESSION_MISMATCH_EVENT, onChance)
     }
   }, [check])
 
@@ -170,5 +180,5 @@ export function useConfirmedSession() {
     update,
   }) as SessionValue, [session, update])
 
-  return { value, expiredCount }
+  return { value, expiredCount, isProvisional }
 }
