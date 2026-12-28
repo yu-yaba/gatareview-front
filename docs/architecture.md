@@ -65,5 +65,5 @@ GataReview のフロントエンドは、講義検索、講義詳細閲覧、レ
 ## 設計上の注意
 - API 呼び出しは `app/_helpers/api.ts` の `apiRequest` と用途別 API wrapper を優先する。
 - 認証必須 API を追加する場合は、バックエンド JWT が session に入る前提で `apiRequest` を使う。
-- レビューの「ありがとう」・編集・削除が成功したら、`app/_hooks/useReviewChanges.ts` の `recordReviewChange` に結果を渡す。講義詳細は、サーバーから受け取ったレビューにその結果を重ねて表示する。「戻る」で開くと、Next.js は操作の前に受け取ったレビューをそのまま渡すため。
+- レビューの「ありがとう」・編集・削除は、始めるときに `app/_hooks/useReviewChanges.ts` の `startReviewChange` を呼び、成功したら、返された関数に結果を渡す。講義詳細は、サーバーから受け取ったレビューにその結果を重ねて表示する。「戻る」で開くと、Next.js は操作の前に受け取ったレビューをそのまま渡すため。`router.refresh()` で取り直すときは、先に `markRequestStart` を呼ぶ（どこまでの結果が、受け取る内容に含まれるかを決めるため）。
 - 画面用型は `app/_types/` に寄せ、バックエンド JSON の変更時は型と画面の両方を更新する。

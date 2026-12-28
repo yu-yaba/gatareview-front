@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 import { FaHeart, FaRegHeart, FaSpinner } from 'react-icons/fa'
 import LoginPromptModal from './LoginPromptModal'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
 import { apiErrorMessage } from '../_helpers/helpers'
-import { recordReviewChange } from '../_hooks/useReviewChanges'
+import { startReviewChange, startReviewRead } from '../_hooks/useReviewChanges'
 
 interface ThanksButtonProps {
   reviewId: number
@@ -22,11 +22,8 @@ export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwn
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
 
-  // ボタンの操作が成功した後に、操作前の状態を表す古い応答が届いても使わない
-  const latestFetch = useRef(0)
-
   const fetchThanksStatus = useCallback(async () => {
-    const id = ++latestFetch.current
+    const record = startReviewRead(reviewId, session?.backendToken)
     try {
       const headers: { [key: string]: string } = {};
       if (session?.backendToken) {
@@ -38,12 +35,7 @@ export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwn
       
       if (res.ok) {
         const data = await res.json()
-        if (id !== latestFetch.current) return
-        recordReviewChange({
-          reviewId,
-          backendToken: session?.backendToken,
-          fields: { thanked: data.thanked, thanks_count: data.thanks_count },
-        })
+        record({ thanked: data.thanked, thanks_count: data.thanks_count })
       } else if (res.status === 401) {
         void handleBackendUnauthorized(session?.backendToken)
       }
@@ -66,6 +58,7 @@ export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwn
     }
 
     setIsLoading(true)
+    const record = startReviewChange(reviewId, session.backendToken)
     
     try {
       const url = `${process.env.NEXT_PUBLIC_ENV}/api/v1/reviews/${reviewId}/thanks`
@@ -81,12 +74,7 @@ export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwn
       
       if (res.ok) {
         const data = await res.json()
-        latestFetch.current += 1
-        recordReviewChange({
-          reviewId,
-          backendToken: session.backendToken,
-          fields: { thanked: !thanked, thanks_count: data.thanks_count },
-        })
+        record({ thanked: !thanked, thanks_count: data.thanks_count })
       } else if (res.status === 401) {
         void handleBackendUnauthorized(session.backendToken)
       } else {

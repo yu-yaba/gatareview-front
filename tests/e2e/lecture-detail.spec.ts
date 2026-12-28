@@ -10,10 +10,10 @@ const [ownReview, otherReview] = [fixtures.firstReview, fixtures.secondReview]
 const path = `/lectures/${fixtures.lectureId}`
 const reviewsPath = `/api/v1${path}/reviews`
 
-async function mockReviews(page: Page, reviews: object[], { accessGranted = true, status = 200 } = {}) {
+async function mockReviews(page: Page, reviews: object[], { accessGranted = true, status = 200, delayMs = 0 } = {}) {
   const api = `http://127.0.0.1:${process.env.PLAYWRIGHT_MOCK_API_PORT || '3101'}`
   await page.request.post(`${api}/_test/response`, { data: {
-    path: reviewsPath, status, body: { reviews, access: { restriction_enabled: !accessGranted, access_granted: accessGranted } },
+    path: reviewsPath, status, delayMs, body: { reviews, access: { restriction_enabled: !accessGranted, access_granted: accessGranted } },
   } })
 }
 
@@ -153,6 +153,81 @@ test('「ありがとう」と編集の応答が、別の画面へ移った後�
   await expect(page.locator('main button', { hasText: 'ありがとう済み' })).toContainText('2')
   await page.locator('main button', { hasText: /^編集$/ }).click()
   await expect(page.getByLabel('レビュー内容')).toHaveValue(content)
+})
+
+test('先に送った編集の応答が後から届いても、後から保存した内容を表示し続ける', async ({ page }) => {
+  const own = { ...ownReview, is_own: true, thanked: false }
+  const [first, second] = ['先に', '後から'].map(order => `${order}保存した本文です。応答が届く順番が入れ替わっても、最後に保存した内容を表示します。`)
+  await openLecture(page, [own])
+  let respondToFirst = () => {}
+  await page.route(`**/api/v1/reviews/${own.id}`, async route => {
+    const { content } = route.request().postDataJSON().review
+    if (content === first) await new Promise<void>(resolve => { respondToFirst = resolve })
+    await route.fulfill({ json: { success: true, review: { ...own, content } } })
+  })
+  const save = async (content: string) => {
+    await page.locator('main button', { hasText: /^編集$/ }).click()
+    await page.getByLabel('レビュー内容').fill(content)
+    await page.getByRole('button', { name: '更新', exact: true }).click()
+  }
+  const saved = page.getByText('レビューが更新されました')
+  await save(first)
+  await page.locator('header a[href="/"]').dispatchEvent('click')
+  await expect(page).toHaveURL(url => url.pathname === '/')
+  await page.goBack()
+  await save(second)
+  await saved.click() // 通知を閉じて、次の通知と区別する
+  await expect(saved).toHaveCount(0)
+  await expect(page.getByText(second)).toBeVisible()
+  respondToFirst()
+  await expect(saved).toBeVisible()
+  await expect(page.getByText(second)).toBeVisible()
+})
+
+test('「ありがとう」の応答を待つ間に、リンクから同じ授業を開き直しても、押した結果を表示する', async ({ page }) => {
+  const other = { ...otherReview, is_own: false, thanked: false, thanks_count: 1 }
+  await openLecture(page, [other])
+  let respond = () => {}
+  await page.route(`**/api/v1/reviews/${other.id}/thanks`, async route => {
+    await new Promise<void>(resolve => { respond = resolve })
+    await route.fulfill({ json: { thanked: true, thanks_count: 2 } })
+  })
+  await page.getByRole('button', { name: /ありがとう/ }).click()
+  await page.locator('header a[href="/"]').click()
+  // 開き直した画面は、「ありがとう」が保存される前の内容を、「ありがとう」の応答より後に受け取る
+  await mockReviews(page, [other], { delayMs: 2000 })
+  await page.locator(`main a[href="${path}"]`).first().click()
+  await expect(page.getByText('レビューを読み込んでいます…')).toBeVisible()
+  respond()
+  await expect(page.locator('main button', { hasText: 'ありがとう' })).toContainText(/2\s*ありがとう済み/)
+})
+
+test('画面を移る前に取得し始めた「ありがとう」の状態が、押した後に届いても、押した結果を表示し続ける', async ({ page }) => {
+  // 公開の途中など、レビューの応答に thanked がないときは、状態を1件ずつ取得する
+  const other = { ...otherReview, is_own: false, thanks_count: 1 }
+  const held: Array<() => void> = []
+  let hasLeft = false
+  let returned = 0
+  await page.route(`**/api/v1/reviews/${other.id}/thanks`, async route => {
+    if (route.request().method() === 'POST') return route.fulfill({ json: { thanked: true, thanks_count: 2 } })
+    const isHeld = !hasLeft
+    if (isHeld) await new Promise<void>(resolve => { held.push(resolve) })
+    await route.fulfill({ json: { thanked: false, thanks_count: 1 } })
+    if (isHeld) returned += 1
+  })
+  await openLecture(page, [other])
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  await page.locator('header a[href="/"]').click()
+  await expect(page).toHaveURL(url => url.pathname === '/')
+  hasLeft = true
+  await page.goBack()
+  const thanks = page.getByRole('button', { name: /ありがとう/ })
+  await thanks.click()
+  await expect(thanks).toHaveAccessibleName(/2\s*ありがとう済み/)
+  held.forEach(respond => respond())
+  await expect.poll(() => returned).toBe(held.length)
+  await page.waitForTimeout(300) // 古い状態で上書きする場合に、その結果が画面に出るのを待つ
+  await expect(thanks).toHaveAccessibleName(/2\s*ありがとう済み/)
 })
 
 test('マイページで編集・削除したレビューは、「戻る」で開いた授業のページにも反映する', async ({ page }) => {

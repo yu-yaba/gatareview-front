@@ -1,7 +1,7 @@
 'use client'
 import StarRating from '@/app/_components/StarRating'
 import LectureSummary from './LectureSummary';
-import { useEffect, useState, useTransition } from 'react';
+import { useCallback, useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ReviewAccessState, ReviewSchema } from '@/app/_types/ReviewSchema';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
@@ -14,7 +14,7 @@ import ReviewPromptModal from '../../_components/ReviewPromptModal';
 import { useSession } from 'next-auth/react';
 import { useAuth } from '../../_hooks/useAuth';
 import { useFocusAfterLoad } from '../../_hooks/useFocusAfterLoad';
-import { useReviewChanges } from '../../_hooks/useReviewChanges';
+import { markRequestStart, useReviewChanges } from '../../_hooks/useReviewChanges';
 import AffiliateSlot from '../../_components/AffiliateSlot';
 import { ANONYMOUS_REVIEW_VIEWER, getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
 import { averageRating } from '@/app/_helpers/averageRating';
@@ -72,16 +72,21 @@ const LectureDetailClient = ({
     status === 'loading' && initialViewerKey === ANONYMOUS_REVIEW_VIEWER
   );
 
+  const refresh = useCallback(() => {
+    markRequestStart();
+    router.refresh();
+  }, [router]);
+
   useEffect(() => {
-    if (currentViewerKey && currentViewerKey !== initialViewerKey) router.refresh();
-  }, [currentViewerKey, initialViewerKey, router]);
+    if (currentViewerKey && currentViewerKey !== initialViewerKey) refresh();
+  }, [currentViewerKey, initialViewerKey, refresh]);
 
   const canViewReviews = access.access_granted;
 
   const retry = () => {
     if (isRetrying) return;
     requestFocus('focus');
-    startRetry(() => router.refresh());
+    startRetry(refresh);
   };
 
   // レビュー編集機能

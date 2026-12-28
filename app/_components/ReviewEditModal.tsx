@@ -12,7 +12,7 @@ import { handleBackendUnauthorized } from '@/app/_helpers/sessionExpiry'
 import { apiErrorMessage } from '@/app/_helpers/helpers'
 import { countCharacters, reviewContentError, REVIEW_CONTENT_MAX_LENGTH } from '@/app/_helpers/reviewContent'
 import { toPublicReview } from '@/app/_helpers/publicReview'
-import { recordReviewChange } from '@/app/_hooks/useReviewChanges'
+import { startReviewChange } from '@/app/_hooks/useReviewChanges'
 
 interface ReviewEditModalProps {
   isOpen: boolean
@@ -110,6 +110,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
     }
 
     setIsLoading(true)
+    const record = startReviewChange(review.id, session.backendToken)
     
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_ENV}/api/v1/reviews/${review.id}`, {
@@ -129,11 +130,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
       const responseData = await res.json();
       
       if (res.ok) {
-        recordReviewChange({
-          reviewId: review.id,
-          backendToken: session.backendToken,
-          fields: toPublicReview(responseData.review, true),
-        })
+        record(toPublicReview(responseData.review, true))
         onSave?.(responseData.review)
         onClose()
         success('レビューが更新されました')
@@ -169,6 +166,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
     }
 
     setIsDeleting(true)
+    const record = startReviewChange(review.id, session.backendToken)
     
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_ENV}/api/v1/reviews/${review.id}`, {
@@ -182,7 +180,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
       
       // 404 は、応答が届かなかった前回の操作や、別の端末で、もう削除されている
       if (res.ok || res.status === 404) {
-        recordReviewChange({ reviewId: review.id, backendToken: session.backendToken, fields: null })
+        record(null)
         if (onDelete) {
           onDelete(review.id)
         }

@@ -9,18 +9,44 @@ interface ReviewChange {
   reviewId: number
   // 操作した利用者。別の利用者の表示には重ねない
   backendToken: string | null | undefined
+  // 何番目に始めた操作か。状態を読んだだけのときは 0
+  order: number
   // 変わった項目。null は削除
   fields: Partial<ReviewSchema> | null
 }
 
 const changes: ReviewChange[] = []
 const listeners = new Set<() => void>()
-// レビューを受け取った時点で記録済みだった結果の数。そこまでの結果は、受け取った内容に含まれている
-const countOnArrival = new WeakMap<ReviewSchema[], number>()
+let operationCount = 0
+// 最後にサーバーから取得し始めた時点で、記録済みだった結果の数
+let countAtRequest = 0
+// 受け取ったレビューごとの、その数。そこまでの結果は、受け取った内容に含まれているので重ねない
+const includedCount = new WeakMap<ReviewSchema[], number>()
 
-export function recordReviewChange(change: ReviewChange) {
-  changes.push(change)
-  listeners.forEach(listener => listener())
+// サーバーから取得し始めるときに呼ぶ。画面の移動は instrumentation-client.ts から、取り直しは授業のページから
+export function markRequestStart() {
+  countAtRequest = changes.length
+}
+
+function start(reviewId: number, backendToken: string | null | undefined, order: number) {
+  const countAtStart = changes.length
+  return (fields: ReviewChange['fields']) => {
+    // 応答を待つ間に、後から始めた操作の結果が記録されていたら、遅れて届いた古い結果で上書きしない
+    if (changes.slice(countAtStart).some(change =>
+      change.reviewId === reviewId && change.backendToken === backendToken && change.order > order)) return
+    changes.push({ reviewId, backendToken, order, fields })
+    listeners.forEach(listener => listener())
+  }
+}
+
+// 操作を始めるときに呼び、成功したら、返した関数に結果を渡す
+export function startReviewChange(reviewId: number, backendToken: string | null | undefined) {
+  return start(reviewId, backendToken, ++operationCount)
+}
+
+// 状態を読み始めるときに呼び、読めたら、返した関数に渡す。待つ間に操作が成功したら、読んだ状態は使わない
+export function startReviewRead(reviewId: number, backendToken: string | null | undefined) {
+  return start(reviewId, backendToken, 0)
 }
 
 function subscribe(listener: () => void) {
@@ -31,8 +57,8 @@ function subscribe(listener: () => void) {
 export function useReviewChanges(received: ReviewSchema[], backendToken: string | null): ReviewSchema[] {
   const count = useSyncExternalStore(subscribe, () => changes.length, () => 0)
   return useMemo(() => {
-    if (!countOnArrival.has(received)) countOnArrival.set(received, count)
-    return changes.slice(countOnArrival.get(received), count)
+    if (!includedCount.has(received)) includedCount.set(received, countAtRequest)
+    return changes.slice(includedCount.get(received), count)
       .filter(change => change.backendToken === backendToken)
       .reduce((reviews, { reviewId, fields }) => fields
         ? reviews.map(review => review.id === reviewId ? { ...review, ...fields } : review)

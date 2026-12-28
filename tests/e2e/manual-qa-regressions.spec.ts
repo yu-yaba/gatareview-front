@@ -318,6 +318,7 @@ test.describe('ログイン状態の確認', () => {
   // 別のタブやアプリから戻ったときと同じイベント
   const returnToTab = (page: Page) => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
   const userName = (page: Page) => page.getByRole('banner').getByText(loggedIn.user.name, { exact: true })
+  const foundSignedIn = (page: Page) => page.getByText('ログイン中のアカウントの投稿になります')
 
   async function openForm(page: Page) {
     await mockSession(page, loggedIn)
@@ -347,6 +348,8 @@ test.describe('ログイン状態の確認', () => {
       await page.waitForTimeout(300)
       await expect(page.locator('#content')).toHaveValue(draft)
       await expect(userName(page)).toBeVisible()
+      // 入力する前からログイン中なので、「ログイン中と確認できました」とは伝えない
+      await expect(foundSignedIn(page)).toHaveCount(0)
 
       // 通信が戻ったら自動で確認し直し、別の場所でログアウトしていればログアウト表示にする
       answer = 'signedOut'
@@ -369,6 +372,7 @@ test.describe('ログイン状態の確認', () => {
     await expect(page.locator('#content')).toHaveValue(draft)
     await expect(page.getByRole('group', { name: /総合評価/ })).toContainText('5/ 5')
     await expect(page.getByText('このまま投稿すると、ログインなしの投稿になります')).toBeVisible()
+    await expect(foundSignedIn(page)).toHaveCount(0)
     await expect(page.getByText('続けるには、もう一度ログインしてください')).toBeVisible()
 
     // 引き継ぐのは一度だけ。開き直した投稿フォームは空にする
