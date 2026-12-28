@@ -139,7 +139,16 @@ test('レビューだけ取得に失敗したとき、再試行すると表示�
   await page.goto(`/lectures/${fixtures.lectureId}`)
   await expect(page.getByText('レビューの取得に失敗しました')).toBeVisible()
   await mockLectureReviews(page, reviews)
-  await page.getByRole('button', { name: '再試行' }).click()
+  let requests = 0
+  await page.route(url => url.searchParams.has('_rsc'), async route => {
+    requests++
+    await new Promise(resolve => setTimeout(resolve, 500))
+    await route.fallback()
+  })
+  for (let i = 0; i < 3; i++) await page.locator('main button', { hasText: /再試行|取得中/ }).dispatchEvent('click')
   await expect(page.getByText(fixtures.firstReview.content)).toBeVisible()
   await expect(page.getByText('レビューの取得に失敗しました')).toHaveCount(0)
+  expect(requests).toBe(1)
+  // 押したボタンは消えるので、表示できたレビューへフォーカスを移す
+  await expect(page.getByRole('region', { name: 'レビュー' })).toBeFocused()
 })

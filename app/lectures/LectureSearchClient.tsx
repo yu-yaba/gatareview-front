@@ -962,7 +962,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
                   <p className="text-gray-400 mb-6">通信状態を確認して、もう一度お試しください</p>
                   <button
                     type="button"
-                    onClick={() => fetchLectures(failedPage)}
+                    onClick={() => { requestFocus('focus'); fetchLectures(failedPage); }}
                     className="px-6 py-3 text-sm font-bold text-white bg-linear-to-r from-[#1DBE67] to-[#15A85A] border border-[#1DBE67] rounded-xl transition-all duration-200 shadow-xs hover:shadow-md"
                   >
                     再試行

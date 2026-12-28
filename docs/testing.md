@@ -24,7 +24,9 @@ npm run verify
 - `verify`: lint、typecheck、test:unit、e2e:smoke を連続実行する。
 
 ## CI
-PR では `.github/workflows/frontend.yml` の次のジョブが同時に動く。`merge-ready` は、ほかのジョブがすべて成功したときだけ成功する。マージしてよいかはこの1つで判断できる。
+PR では `.github/workflows/frontend.yml` の次のジョブが同時に動く。`merge-ready` は、ほかのジョブがすべて成功したときだけ成功する。画面の動作は、この1つで判断できる。
+
+別に動く `npm-audit`（使っているパッケージの弱点）と CodeQL（コードの弱点）は含まない。新しい弱点が公表されると、変更していないコードでも失敗することがあるため、分けている。
 
 | ジョブ | 内容 |
 |---|---|

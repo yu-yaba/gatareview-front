@@ -261,7 +261,7 @@ const NewReviewPage = () => {
         <div className="text-center mt-8">
           <p className="text-gray-500 mb-4">授業を検索できませんでした</p>
           <button
-            onClick={() => fetchLectures(failedSearch.search, failedSearch.page)}
+            onClick={() => { requestFocus('focus'); fetchLectures(failedSearch.search, failedSearch.page) }}
             className="px-6 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
           >
             再試行

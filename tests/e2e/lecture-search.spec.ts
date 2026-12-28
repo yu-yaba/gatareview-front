@@ -188,6 +188,10 @@ test('適用中の詳細条件を結果の上に表示し、1つずつ外せる'
   await page.goto(`/lectures?${params}`)
   const applied = page.getByRole('list', { name: '適用中の詳細条件' })
   await expect(applied.getByRole('button')).toHaveText([/教科書: 必要/, /出席確認: なし/])
+  // まだ検索していない入力
+  await page.getByPlaceholder('授業・教授').fill('入力の途中')
+  await page.getByRole('button', { name: '詳細検索', exact: true }).click()
+  await page.locator('#grading-type').selectOption('テストのみ')
 
   params.delete('attendance')
   await list(page, publicLectureQuery(params), '教科書だけの授業')
@@ -195,6 +199,43 @@ test('適用中の詳細条件を結果の上に表示し、1つずつ外せる'
   await expect(page.getByRole('heading', { name: '教科書だけの授業', exact: true })).toBeVisible()
   await expect(applied.getByRole('button')).toHaveText([/教科書: 必要/])
   await expect(page).toHaveURL(url => url.searchParams.get('textbook') === '必要' && !url.searchParams.has('attendance'))
+  await expect(page.getByPlaceholder('授業・教授')).toHaveValue('入力の途中')
+  await expect(page.locator('#grading-type')).toHaveValue('テストのみ')
+})
+
+test('取得に失敗すると、動きを減らす設定でも読める通知を出し、再試行の後は結果の先頭にフォーカスが移る', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/lectures')
+  const query = new URLSearchParams({ page: '1', search: '通知' })
+  await list(page, query.toString(), '未使用', 1, 503)
+  await page.getByPlaceholder('授業・教授').fill('通知')
+  await page.getByPlaceholder('授業・教授').press('Enter')
+  const notice = page.getByRole('alert').filter({ hasText: '授業の取得に失敗しました' })
+  await expect(notice).toBeVisible()
+  await expect(notice).toHaveCSS('color', 'rgb(117, 117, 117)')
+  await expect(page.locator('.Toastify__toast')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.waitForTimeout(1500) // すぐに消えないこと
+  await expect(notice).toBeVisible()
+
+  await list(page, query.toString(), '復旧した授業')
+  await page.getByRole('button', { name: '再試行' }).click()
+  await expect(page.getByRole('heading', { name: '復旧した授業', exact: true })).toBeVisible()
+  await expect(page.locator(':focus')).toContainText('件の授業が見つかりました')
+})
+
+test('ページ数が3桁でも、スマホの幅でページ送りが1行に収まる', async ({ page }) => {
+  await page.request.post(`${backend}/_test/response`, { data: {
+    path: '/api/v1/lectures?page=111',
+    body: { ...body('途中のページの授業'), pagination: { current_page: 111, total_pages: 250, total_count: 5000, per_page: 20 } },
+  } })
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto('/lectures?page=111')
+  const bar = page.getByRole('navigation', { name: 'ページ送り' })
+  await expect(bar.getByRole('button', { name: '111', exact: true })).toHaveAttribute('aria-current', 'page')
+  const boxes = await Promise.all((await bar.getByRole('button').all()).map(button => button.boundingBox()))
+  expect(boxes).toHaveLength(7)
+  expect(new Set(boxes.map(box => box!.y)).size).toBe(1)
+  expect(boxes.at(-1)!.x + boxes.at(-1)!.width).toBeLessThanOrEqual(360)
 })
 
 test('検索とページ移動の後は、結果の先頭にフォーカスが移る', async ({ page }) => {

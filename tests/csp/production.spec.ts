@@ -111,6 +111,23 @@ test.describe('公開中と同じビルドでしか分からない動き', () =>
     id, title, lecturer: 'テスト教員', faculty: '工学部', avg_rating: 4, review_count: 1,
   })
 
+  test('ブラウザの保存領域を使えなくても、アプリの追加の案内を閉じられる', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+      configurable: true, get() { throw new DOMException('Access is denied for this document.', 'SecurityError') },
+    }))
+    await page.goto('/')
+    const later = page.getByRole('button', { name: '後で', exact: true })
+    await expect.poll(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true })))
+      return later.isVisible()
+    }).toBe(true)
+    await later.click()
+    await expect(later).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+
   test('授業一覧を最後まで見ても、並んだ授業の数だけAPIを呼ばない', async ({ page }) => {
     const firstId = 960000000 + Math.floor(Math.random() * 1000000)
     const search = `先読み確認${firstId}`
