@@ -53,13 +53,13 @@ export default function LectureSummary({ lecture, lectureId, avgRating, reviewCo
                 <div className="text-center">
                   {reviewsError ? (
                     <>
-                      <h3 className="text-3xl font-bold text-red-500">--</h3>
+                      <p className="text-3xl font-bold text-red-500">--</p>
                       <p className="text-sm text-red-500 mt-1">レビュー取得エラー</p>
                     </>
                   ) : (
                     <>
                       <div className="flex items-center justify-center gap-3">
-                        <h3 className="text-3xl font-bold text-yellow-500">{avgRating}</h3>
+                        <p className="text-3xl font-bold text-yellow-500">{avgRating}</p>
                         <StarRating
                           value={parseFloat(avgRating)}
                           edit={false}
@@ -91,21 +91,19 @@ export default function LectureSummary({ lecture, lectureId, avgRating, reviewCo
 
       {/* レビューボタン */}
       <div className="flex justify-center mb-8">
-        <Link href={`/lectures/${lectureId}/review`}>
-          <button
-            type="button"
-            className="px-10 py-4 bg-linear-to-r from-green-500 to-green-600 text-white font-bold rounded-2xl hover:from-green-600 hover:to-green-700 transform hover:scale-110 transition-all duration-300 shadow-2xl hover:shadow-green-500/25 flex items-center justify-center relative overflow-hidden group"
-          >
-            <FaHeart className="mr-3 transition-all duration-300 animate-heartbeat" />
-            <span className="relative z-10">レビューを投稿する</span>
-            <div className="absolute inset-0 bg-linear-to-r from-green-400 to-green-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-            <div className="absolute top-0 left-0 w-full h-full bg-linear-to-r from-transparent via-white/30 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-500"></div>
+        <Link
+          href={`/lectures/${lectureId}/review`}
+          className="px-10 py-4 bg-linear-to-r from-green-500 to-green-600 text-white font-bold rounded-2xl hover:from-green-600 hover:to-green-700 transform hover:scale-110 transition-all duration-300 shadow-2xl hover:shadow-green-500/25 flex items-center justify-center relative overflow-hidden group"
+        >
+          <FaHeart className="mr-3 transition-all duration-300 animate-heartbeat" />
+          <span className="relative z-10">レビューを投稿する</span>
+          <div className="absolute inset-0 bg-linear-to-r from-green-400 to-green-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+          <div className="absolute top-0 left-0 w-full h-full bg-linear-to-r from-transparent via-white/30 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-500"></div>
 
-            {/* キラキラエフェクト */}
-            <div className="absolute top-2 right-2 w-1 h-1 bg-white rounded-full animate-twinkle opacity-0 group-hover:opacity-100"></div>
-            <div className="absolute bottom-3 left-3 w-1 h-1 bg-white rounded-full animate-twinkle opacity-0 group-hover:opacity-100 delay-100"></div>
-            <div className="absolute top-1/2 left-1/2 w-0.5 h-0.5 bg-white rounded-full animate-twinkle opacity-0 group-hover:opacity-100 delay-200"></div>
-          </button>
+          {/* キラキラエフェクト */}
+          <div className="absolute top-2 right-2 w-1 h-1 bg-white rounded-full animate-twinkle opacity-0 group-hover:opacity-100"></div>
+          <div className="absolute bottom-3 left-3 w-1 h-1 bg-white rounded-full animate-twinkle opacity-0 group-hover:opacity-100 delay-100"></div>
+          <div className="absolute top-1/2 left-1/2 w-0.5 h-0.5 bg-white rounded-full animate-twinkle opacity-0 group-hover:opacity-100 delay-200"></div>
         </Link>
       </div>
 

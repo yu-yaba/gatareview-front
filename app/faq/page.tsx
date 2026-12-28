@@ -15,7 +15,7 @@ export default function FAQPage() {
   }
 
   return (
-    <main className="min-h-screen relative overflow-hidden">
+    <div className="min-h-screen relative overflow-hidden">
       {/* Dynamic Background */}
       <div className="absolute inset-0 bg-linear-to-br from-green-50 via-white to-blue-50">
         {/* Animated Gradient Overlay */}
@@ -80,48 +80,38 @@ export default function FAQPage() {
                 key={index}
                 className="bg-white/90 backdrop-blur-lg rounded-2xl sm:rounded-3xl shadow-lg hover:shadow-2xl border border-white/60 transition-all duration-500 transform hover:scale-[1.01] group relative"
               >
-                <button
-                  onClick={() => toggleItem(index)}
-                  className="w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-8 text-left flex items-start justify-between hover:bg-linear-to-r hover:from-green-50/50 hover:to-transparent transition-all duration-300 focus:outline-hidden rounded-2xl sm:rounded-3xl relative"
-                  style={{
-                    clipPath: openItems.includes(index) ? 'none' : 'inset(0 0 0 0 round 1rem)',
-                    border: 'none',
-                    outline: 'none',
-                    boxShadow: 'none',
-                  }}
-                  aria-expanded={openItems.includes(index)}
-                  aria-controls={`faq-answer-${index}`}
-                  id={`faq-question-${index}`}
-                  onFocus={(e) => {
-                    e.target.style.outline = 'none';
-                    e.target.style.border = 'none';
-                    e.target.style.boxShadow = 'none';
-                  }}
-                >
-                  <div className="absolute inset-0 bg-linear-to-r from-green-50/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl sm:rounded-3xl"></div>
+                <h2>
+                  <button
+                    type="button"
+                    onClick={() => toggleItem(index)}
+                    className="w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6 lg:py-8 text-left flex items-start justify-between hover:bg-linear-to-r hover:from-green-50/50 hover:to-transparent transition-all duration-300 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-green-600 rounded-2xl sm:rounded-3xl relative"
+                    aria-expanded={openItems.includes(index)}
+                    aria-controls={`faq-answer-${index}`}
+                    id={`faq-question-${index}`}
+                  >
+                    <div className="absolute inset-0 bg-linear-to-r from-green-50/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-2xl sm:rounded-3xl"></div>
 
-                  <div className="flex-1 pr-6 sm:pr-8">
-                    <h2 className="text-base sm:text-lg lg:text-xl font-semibold text-gray-900 relative z-10 transform group-hover:translate-x-1 transition-transform duration-300 leading-relaxed">
-                      {item.question}
-                    </h2>
-                  </div>
-
-                  <div className="shrink-0 relative z-10 mt-1">
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 bg-linear-to-r from-green-500 to-green-600 rounded-full flex items-center justify-center transform group-hover:scale-110 transition-all duration-300 shadow-lg">
-                      {openItems.includes(index) ? (
-                        <FaChevronUp className="text-white text-xs sm:text-sm" aria-hidden="true" />
-                      ) : (
-                        <FaChevronDown className="text-white text-xs sm:text-sm" aria-hidden="true" />
-                      )}
+                    <div className="flex-1 pr-6 sm:pr-8">
+                      <span className="block text-base sm:text-lg lg:text-xl font-semibold text-gray-900 relative z-10 transform group-hover:translate-x-1 transition-transform duration-300 leading-relaxed">{item.question}</span>
                     </div>
-                  </div>
-                </button>
 
-                {/* Answer Section with Proper Animation */}
+                    <div className="shrink-0 relative z-10 mt-1">
+                      <div className="w-8 h-8 sm:w-10 sm:h-10 bg-linear-to-r from-green-500 to-green-600 rounded-full flex items-center justify-center transform group-hover:scale-110 transition-all duration-300 shadow-lg">
+                        {openItems.includes(index) ? (
+                          <FaChevronUp className="text-white text-xs sm:text-sm" aria-hidden="true" />
+                        ) : (
+                          <FaChevronDown className="text-white text-xs sm:text-sm" aria-hidden="true" />
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                </h2>
+
+                {/* 閉じている回答は、見えないだけでなく読み上げの対象からも外す（invisible） */}
                 <div
                   className={`transition-all duration-500 ease-in-out ${openItems.includes(index)
                     ? 'max-h-96 opacity-100'
-                    : 'max-h-0 opacity-0'
+                    : 'max-h-0 opacity-0 invisible'
                     } overflow-hidden`}
                   id={`faq-answer-${index}`}
                   aria-labelledby={`faq-question-${index}`}
@@ -170,6 +160,6 @@ export default function FAQPage() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   )
 } 

@@ -1,7 +1,7 @@
 # レビュー閲覧制限 テストケース
 
 対象: `gatareview-front` / `gatareview-back`  
-元仕様: [`review-access-toggle-spec.md`](/Users/kawaiyuya/Desktop/gatareview/gatareview-front/docs/review-access-toggle-spec.md)  
+元仕様: [`review-access-toggle-spec.md`](./review-access-toggle-spec.md)  
 更新日: 2026-03-21
 
 ## 1. 目的

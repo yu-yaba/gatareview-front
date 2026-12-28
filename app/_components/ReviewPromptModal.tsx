@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import Modal from 'react-modal'
 import Link from 'next/link'
 import { FaTimes, FaArrowRight, FaPencilAlt, FaUserCircle, FaComments, FaBookOpen, FaHeart } from 'react-icons/fa'
@@ -24,7 +23,7 @@ export default function ReviewPromptModal({ isOpen, onClose, lectureId }: Review
         title: 'ログイン&1レビューを投稿すると閲覧できます。',
         color: 'from-orange-500 to-yellow-500',
         buttonText: 'ログインする',
-        buttonLink: '/auth/signin'
+        buttonLink: `/auth/signin?callbackUrl=${encodeURIComponent(`/lectures/${lectureId}`)}`
       }
     } else {
       // ログイン済みだが未投稿ユーザー向け

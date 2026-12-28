@@ -259,3 +259,20 @@ test('a Cloudflare request without a usable proxy secret is logged periodically,
   // Without the proxy secret the Cloudflare edge address is still what gets signed.
   assert.equal(sign('http://127.0.0.1:1/api/v1/lectures', 'GET')['X-Gatareview-Client-Ip'], '172.68.10.20')
 })
+
+test('認証エラーのログは、ブラウザから届いた値が混ざっても1行・200文字までにする', t => {
+  const lines = []
+  t.mock.method(console, 'error', (...args) => lines.push(args.join(' ')))
+  t.mock.method(console, 'warn', (...args) => lines.push(args.join(' ')))
+  const received = `access_denied\r\n2026-12-25 [info] 偽の行\u2028${'長'.repeat(1000)}`
+
+  authOptions.logger.error('OAUTH_CALLBACK_ERROR', { error: new Error(received) })
+  authOptions.logger.error(received, new Error('failed'))
+  authOptions.logger.warn(received)
+
+  assert.equal(lines.length, 3)
+  for (const line of lines) {
+    assert.doesNotMatch(line, /[\r\n\u2028]/)
+    assert.ok(line.length < 300, `${line.length}文字`)
+  }
+})

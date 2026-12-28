@@ -1,25 +1,15 @@
 import { Suspense } from 'react';
 import { getServerSession } from 'next-auth';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import LectureDetailClient from './LectureDetailClient';
 import LectureSummary from './LectureSummary';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
 import { authOptions } from '@/app/_helpers/authOptions';
+import { LAST_REVIEW_CHANGE_COOKIE } from '@/app/_helpers/lastReviewChange';
 import { getLectureForPage, getLectureReviewsForPage } from '@/app/_helpers/serverLectureApi';
-import type { ReviewSchema } from '@/app/_types/ReviewSchema';
 import { getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
-
-function calculateAverageRating(reviews: ReviewSchema[]) {
-  if (reviews.length === 0) {
-    return '0.0';
-  }
-
-  const averageRating =
-    reviews.reduce((total, review) => total + review.rating, 0) / reviews.length;
-
-  return averageRating.toFixed(1);
-}
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -74,9 +64,10 @@ async function LectureWithReviews({ id, lecture, backendToken, viewerUserId }: {
   viewerUserId?: string | number | null;
 }) {
   // Keep private reviews uncached; only this boundary waits for them.
-  const [reviewViewerKey, reviewsResponse] = await Promise.all([
+  const [reviewViewerKey, reviewsResponse, cookieStore] = await Promise.all([
     getReviewViewerKey(backendToken),
     getLectureReviewsForPage(id, backendToken, viewerUserId),
+    cookies(),
   ]);
   const reviews = reviewsResponse?.reviews ?? [];
   const access = reviewsResponse?.access ?? {
@@ -93,10 +84,10 @@ async function LectureWithReviews({ id, lecture, backendToken, viewerUserId }: {
       initialViewerKey={reviewViewerKey}
       lecture={lecture}
       lectureId={lecture.id}
-      initialReviews={reviews}
-      initialAccess={access}
-      initialAvgRating={calculateAverageRating(reviews)}
-      initialReviewsError={reviewsError}
+      receivedReviews={reviews}
+      lastIncludedChange={Number(cookieStore.get(LAST_REVIEW_CHANGE_COOKIE)?.value) || 0}
+      access={access}
+      reviewsError={reviewsError}
     />
   );
 }

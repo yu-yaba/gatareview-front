@@ -1,14 +1,20 @@
 import { toast, ToastOptions, Flip } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
-// こちらは position を直接 'top-right' として設定しています。
+// react-toastify 9 が持つ既定値は、React 19 では使われない。必要な値はすべてここに書く。
+// 例えば theme がないと、白い文字だけが背景なしで表示され、読めない。
 const defaults: ToastOptions = {
   position: 'top-right',
+  theme: 'light',
+  role: 'alert',
   autoClose: 5000,
   hideProgressBar: true,
   closeOnClick: true,
   pauseOnHover: true,
+  pauseOnFocusLoss: true,
   draggable: true,
+  draggablePercent: 80,
+  draggableDirection: 'x',
   progress: undefined,
   transition: Flip,
 };

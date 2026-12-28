@@ -37,6 +37,8 @@ type LectureReview = {
   grading_type?: string;
   content_difficulty?: string;
   content_quality?: string;
+  is_own?: boolean;
+  thanked?: boolean;
 };
 
 type ReviewAccessResponse = {
@@ -192,7 +194,6 @@ const mypageResponse = {
   ],
   ranking_position: {
     position: 10,
-    total_users: 100,
     user_reviews_count: 1,
   },
 };

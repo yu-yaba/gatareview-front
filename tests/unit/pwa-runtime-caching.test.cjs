@@ -91,3 +91,18 @@ test('the offline page is added to the precache once and receives the build revi
   assert.equal(again.manifest.filter(entry => entry.url === '/offline').length, 1);
   assert.ok(options.manifestTransforms.includes(addOfflinePageToPrecache));
 });
+
+test('the precache reuses files the page has already downloaded and skips fonts it never displays', async () => {
+  const { manifest } = await addOfflinePageToPrecache([
+    { url: '/_next/static/chunks/main-app-0a1b2c3d.js', revision: '0a1b2c3d' },
+    { url: '/_next/static/media/preloaded-s.p.woff2', revision: 'b' },
+    { url: '/_next/static/media/cyrillic-s.woff2', revision: 'c' },
+    { url: '/icon-192x192.png', revision: 'd' },
+  ]);
+  assert.deepEqual(manifest.filter(entry => entry.url !== '/offline'), [
+    // Workbox adds a query and bypasses the HTTP cache only for entries with a revision.
+    { url: '/_next/static/chunks/main-app-0a1b2c3d.js', revision: undefined },
+    { url: '/_next/static/media/preloaded-s.p.woff2', revision: undefined },
+    { url: '/icon-192x192.png', revision: 'd' },
+  ]);
+});

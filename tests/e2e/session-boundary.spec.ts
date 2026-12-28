@@ -164,6 +164,34 @@ test('旧アカウントの遅いuser metadata応答でBの編集権限表示を
   expect(await mainContains(page, privateMarker)).toBe(false)
 })
 
+test('切り替える前に押した「ありがとう」の応答が後から届いても、切り替えた後のアカウントの表示に混ぜない', async ({ page, context, baseURL }) => {
+  await page.request.post(`${mockApiURL}/_test/response`, { data: { path: '/api/v1/lectures/3886/reviews', body: {
+    reviews: [{ ...review('どちらのアカウントでも読めるレビューの本文です。'), is_own: false, thanked: false }],
+    access: { restriction_enabled: false, access_granted: true },
+  } } })
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  let returned = false
+  await page.route('**/api/v1/reviews/*/thanks', async route => {
+    await held
+    await route.fulfill({ json: { thanked: true, thanks_count: 1 } })
+    returned = true
+  })
+  await installSession(context, baseURL!, 'A')
+  await page.goto('/lectures/3886')
+  const thanks = page.getByRole('button', { name: /^0\s*ありがとう$/ })
+  await thanks.click()
+  await expect(page.getByRole('button', { name: '処理中' })).toBeVisible()
+  await installSession(context, baseURL!, 'B')
+  await notifySessionChanged(page)
+  await expect(page.getByText('利用者 B', { exact: true })).toBeVisible()
+  await expect(thanks).toBeVisible()
+  release()
+  await expect.poll(() => returned).toBe(true)
+  await page.waitForTimeout(150)
+  await expect(thanks).toBeVisible()
+})
+
 for (const initialLoading of [false, true]) {
   test(`${initialLoading ? '初回session取得待機' : '同じAPIトークンのsession更新'}で検索入力を保持する`, async ({ page, context, baseURL }) => {
     await installSession(context, baseURL!, 'A')

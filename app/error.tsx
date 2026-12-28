@@ -7,10 +7,10 @@ import { FaExclamationTriangle, FaHome, FaRedo, FaQuestionCircle } from 'react-i
 
 export default function Error({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string }
-  reset: () => void
+  retry: () => void
 }) {
   useEffect(() => {
     Sentry.captureException(error)
@@ -83,7 +83,8 @@ export default function Error({
               <div className="space-y-4">
                 {/* Primary Button - Retry */}
                 <button
-                  onClick={reset}
+                  // reset は表示をやり直すだけで、サーバーからデータを取り直さない
+                  onClick={() => retry()}
                   className="w-full inline-flex justify-center items-center px-6 py-4 bg-linear-to-r from-green-500 to-green-600 text-white font-bold rounded-2xl hover:from-green-600 hover:to-green-700 transform hover:scale-105 transition-all duration-500 shadow-lg hover:shadow-2xl relative overflow-hidden group/btn"
                 >
                   <FaRedo className="mr-3 text-lg relative z-10 transform group-hover/btn:rotate-180 transition-transform duration-500" />

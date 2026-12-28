@@ -14,7 +14,7 @@ const LAST_UPDATED = '2025年12月17日';
 
 export default function TermsPage() {
   return (
-    <main className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50">
       <JsonLd data={breadcrumb} />
       <div className="max-w-4xl mx-auto px-4 py-12">
         <header className="text-center mb-10">
@@ -154,6 +154,6 @@ export default function TermsPage() {
           </section>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

@@ -1,9 +1,9 @@
 'use client'
 import StarRating from '@/app/_components/StarRating'
 import LectureSummary from './LectureSummary';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import type { LectureReviewsResponse, ReviewAccessState, ReviewSchema } from '@/app/_types/ReviewSchema';
+import type { ReviewAccessState, ReviewSchema } from '@/app/_types/ReviewSchema';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
 import { FaStar, FaCalendar, FaGraduationCap, FaClipboardList, FaComments, FaHeart, FaBookOpen, FaChartLine, FaEdit } from 'react-icons/fa';
 import ThanksButton from '../../_components/ThanksButton';
@@ -13,44 +13,44 @@ import { PartialComment } from '../../_components/ReviewAccessBlur';
 import ReviewPromptModal from '../../_components/ReviewPromptModal';
 import { useSession } from 'next-auth/react';
 import { useAuth } from '../../_hooks/useAuth';
+import { useFocusAfterLoad } from '../../_hooks/useFocusAfterLoad';
+import { useReviewChanges } from '../../_hooks/useReviewChanges';
 import AffiliateSlot from '../../_components/AffiliateSlot';
 import { ANONYMOUS_REVIEW_VIEWER, getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
-import { toPublicReview } from '@/app/_helpers/publicReview';
+import { averageRating } from '@/app/_helpers/averageRating';
 import { formatReviewText } from '@/app/_helpers/reviewContent';
+import { formatReviewPeriod } from '@/app/_helpers/reviewYears';
 
 interface LectureDetailClientProps {
   initialViewerKey: string;
   lecture: LectureSchema;
   lectureId: number;
-  initialReviews: ReviewSchema[];
-  initialAccess: ReviewAccessState;
-  initialAvgRating: string;
-  initialReviewsError: string | null;
+  receivedReviews: ReviewSchema[];
+  lastIncludedChange: number;
+  access: ReviewAccessState;
+  reviewsError: string | null;
 }
 
 const LectureDetailClient = ({
   initialViewerKey,
   lecture,
   lectureId,
-  initialReviews,
-  initialAccess,
-  initialAvgRating,
-  initialReviewsError,
+  receivedReviews,
+  lastIncludedChange,
+  access,
+  reviewsError,
 }: LectureDetailClientProps) => {
-  const [reviews, setReviews] = useState<LectureReviewsResponse & { avgRating: string }>({
-    reviews: initialReviews,
-    avgRating: initialAvgRating,
-    access: initialAccess,
-  });
   const [editingReview, setEditingReview] = useState<ReviewSchema | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isReviewPromptModalOpen, setIsReviewPromptModalOpen] = useState(false);
-  const [reviewsError] = useState<string | null>(initialReviewsError);
+  const [isRetrying, startRetry] = useTransition();
+  const { target: reviewList, requestFocus } = useFocusAfterLoad<HTMLDivElement>(isRetrying);
 
   const { data: session, status } = useSession();
   const { user, isAuthenticated } = useAuth();
   const router = useRouter();
   const backendToken = session?.backendToken || null;
+  const reviews = useReviewChanges(receivedReviews, lastIncludedChange, backendToken);
   const [verifiedViewer, setVerifiedViewer] = useState<{ backendToken: string | null; key: string } | null>(null);
 
   useEffect(() => {
@@ -78,32 +78,18 @@ const LectureDetailClient = ({
     if (currentViewerKey && currentViewerKey !== initialViewerKey) router.refresh();
   }, [currentViewerKey, initialViewerKey, router]);
 
-  const canViewReviews = reviews.access.access_granted;
+  const canViewReviews = access.access_granted;
+
+  const retry = () => {
+    if (isRetrying) return;
+    requestFocus('focus');
+    startRetry(() => router.refresh());
+  };
 
   // レビュー編集機能
   const handleEditReview = (review: ReviewSchema) => {
     setEditingReview(review);
     setIsEditModalOpen(true);
-  };
-
-  // 編集後のレビュー更新（更新 API の応答からも投稿者情報は持ち込まず、本人判定は維持する）
-  const handleReviewUpdated = (updatedReview: ReviewSchema) => {
-    const updatedReviews = reviews.reviews.map((review: ReviewSchema) =>
-      review.id === updatedReview.id
-        ? { ...review, ...toPublicReview(updatedReview, review.is_own === true) }
-        : review
-    );
-    let avgRating = "0.0";
-    if (updatedReviews.length > 0) {
-      avgRating = (updatedReviews.reduce((total: number, review: ReviewSchema) => total + review.rating, 0) / updatedReviews.length).toFixed(1);
-    }
-    setReviews((currentReviews) => ({
-      ...currentReviews,
-      reviews: updatedReviews,
-      avgRating,
-    }));
-    setIsEditModalOpen(false);
-    setEditingReview(null);
   };
 
   if (!viewerMatches) {
@@ -118,22 +104,30 @@ const LectureDetailClient = ({
           <LectureSummary
             lecture={lecture}
             lectureId={lectureId}
-            avgRating={reviews.avgRating}
-            reviewCount={reviews.reviews.length}
+            avgRating={averageRating(reviews)}
+            reviewCount={reviews.length}
             reviewsError={reviewsError}
           />
 
           {/* レビュー一覧セクション */}
           <div className="max-w-6xl mx-auto relative">
             {reviewsError && (
-              <div className="mb-6 rounded-3xl border border-red-200 bg-red-50 px-6 py-5 text-red-700 shadow-xs">
-                {reviewsError}
+              <div role="alert" className="mb-6 rounded-3xl border border-red-200 bg-red-50 px-6 py-5 text-red-700 shadow-xs">
+                <p>{reviewsError}</p>
+                <button
+                  type="button"
+                  onClick={retry}
+                  aria-disabled={isRetrying}
+                  className="mt-3 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-bold hover:bg-red-100"
+                >
+                  {isRetrying ? '取得中...' : '再試行'}
+                </button>
               </div>
             )}
 
             {/* レビューカード */}
-            {!reviewsError && <div className="space-y-6">
-              {reviews.reviews && reviews.reviews.map((review: ReviewSchema, index: number) => (
+            {!reviewsError && <div ref={reviewList} tabIndex={-1} role="region" aria-label="レビュー" className="space-y-6 outline-hidden">
+              {reviews.map((review: ReviewSchema, index: number) => (
                 <div
                   key={review.id}
                   className="bg-white/95 backdrop-blur-md rounded-3xl p-6 shadow-lg border border-gray-100/50 hover:shadow-xl transform hover:scale-[1.02] transition-all duration-300"
@@ -154,9 +148,7 @@ const LectureDetailClient = ({
                     {(review.period_year || review.period_term) && (
                       <div className="flex items-center text-sm text-gray-500">
                         <FaCalendar className="mr-1" />
-                        {review.period_year && `${review.period_year}年`}
-                        {review.period_year && review.period_term && ' '}
-                        {review.period_term}
+                        {formatReviewPeriod(review.period_year, review.period_term)}
                       </div>
                     )}
                   </div>
@@ -259,7 +251,12 @@ const LectureDetailClient = ({
                   <div className="flex items-center justify-between pt-4 border-t border-gray-100">
                     <div className="flex items-center gap-3">
                       {/* ありがとうボタン */}
-                      <ThanksButton reviewId={review.id} initialThanksCount={review.thanks_count} />
+                      <ThanksButton
+                        reviewId={review.id}
+                        thanked={review.thanked}
+                        thanksCount={review.thanks_count}
+                        isOwnReview={review.is_own}
+                      />
 
                       {/* 報告ボタン（全ユーザーに表示） */}
                       <ReportButton reviewId={review.id} />
@@ -283,7 +280,7 @@ const LectureDetailClient = ({
             </div>}
 
             {/* レビューがない場合の表示 */}
-            {!reviewsError && reviews.reviews.length === 0 && (
+            {!reviewsError && reviews.length === 0 && (
               <div className="text-center py-16">
                 <div className="mb-4">
                   <FaComments className="mx-auto text-5xl text-gray-300" />
@@ -308,7 +305,6 @@ const LectureDetailClient = ({
             setIsEditModalOpen(false);
             setEditingReview(null);
           }}
-          onSave={handleReviewUpdated}
         />
       )}
 

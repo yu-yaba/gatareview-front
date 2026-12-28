@@ -27,6 +27,17 @@ export function useMutationRequest() {
       requests.forEach(controller => controller.abort())
       requests.clear()
     }
+  }, [])
+
+  // 利用者が変わったら取り消す。ログイン状態を確認できないまま未ログインとして始めた処理は、ログイン中と
+  // 分かっても取り消さず、送信の直前の確認に任せる。ここで取り消すと、理由が出ずに「投稿中...」で止まる
+  useEffect(() => {
+    if (!backendToken) return
+    const requests = active.current
+    return () => {
+      requests.forEach(controller => controller.abort())
+      requests.clear()
+    }
   }, [backendToken])
 
   const beginMutation = useCallback((): MutationRequest | null => {

@@ -5,27 +5,25 @@ import { useSession } from 'next-auth/react'
 import { FaHeart, FaRegHeart, FaSpinner } from 'react-icons/fa'
 import LoginPromptModal from './LoginPromptModal'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
+import { apiErrorMessage } from '../_helpers/helpers'
+import { startReviewChange } from '../_hooks/useReviewChanges'
 
 interface ThanksButtonProps {
   reviewId: number
-  initialThanked?: boolean
-  initialThanksCount?: number
-  onThanksChange?: (thanked: boolean, thanksCount: number) => void
+  // 送ったかどうか。分からない（undefined）ときだけ、ここで取得する
+  thanked?: boolean
+  thanksCount?: number
+  isOwnReview?: boolean
 }
 
-export default function ThanksButton({ 
-  reviewId, 
-  initialThanked = false, 
-  initialThanksCount = 0,
-  onThanksChange 
-}: ThanksButtonProps) {
+// 押した結果は useReviewChanges に記録し、授業のページがそれを反映した値を渡し直す
+export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwnReview = false }: ThanksButtonProps) {
   const { data: session } = useSession()
-  const [thanked, setThanked] = useState(initialThanked)
-  const [thanksCount, setThanksCount] = useState(initialThanksCount)
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
 
-  const fetchThanksStatus = useCallback(async () => {
+  // 失敗した操作の結果を調べるときは、その操作の record を渡す
+  const fetchThanksStatus = useCallback(async (record = startReviewChange(reviewId, session?.backendToken, 0)) => {
     try {
       const headers: { [key: string]: string } = {};
       if (session?.backendToken) {
@@ -37,8 +35,7 @@ export default function ThanksButton({
       
       if (res.ok) {
         const data = await res.json()
-        setThanked(data.thanked)
-        setThanksCount(data.thanks_count)
+        record({ thanked: data.thanked, thanks_count: data.thanks_count })
       } else if (res.status === 401) {
         void handleBackendUnauthorized(session?.backendToken)
       }
@@ -48,18 +45,20 @@ export default function ThanksButton({
   }, [reviewId, session])
 
   useEffect(() => {
-    if (session) {
+    if (session && !isOwnReview && thanked === undefined) {
       fetchThanksStatus()
     }
-  }, [session, fetchThanksStatus])
+  }, [session, isOwnReview, thanked, fetchThanksStatus])
 
   const handleThanksToggle = async () => {
+    if (isLoading) return
     if (!session) {
       setShowLoginModal(true)
       return
     }
 
     setIsLoading(true)
+    const record = startReviewChange(reviewId, session.backendToken)
     
     try {
       const url = `${process.env.NEXT_PUBLIC_ENV}/api/v1/reviews/${reviewId}/thanks`
@@ -75,18 +74,14 @@ export default function ThanksButton({
       
       if (res.ok) {
         const data = await res.json()
-        const newThanked = !thanked
-        const newThanksCount = data.thanks_count
-        
-        setThanked(newThanked)
-        setThanksCount(newThanksCount)
-        
-        onThanksChange?.(newThanked, newThanksCount)
+        record({ thanked: !thanked, thanks_count: data.thanks_count })
       } else if (res.status === 401) {
         void handleBackendUnauthorized(session.backendToken)
       } else {
         const errorData = await res.json()
-        alert(errorData.errors?.[0] || 'エラーが発生しました')
+        alert(apiErrorMessage(errorData, 'エラーが発生しました'))
+        // 「送信済み」などの失敗は表示が古いときに起きるので、正しい状態を取り直す
+        if (res.status !== 429) void fetchThanksStatus(record)
       }
     } catch (error) {
       console.error('ありがとうの送信に失敗:', error)
@@ -94,6 +89,17 @@ export default function ThanksButton({
     } finally {
       setIsLoading(false)
     }
+  }
+
+  // 自分のレビューには送れないので、押せるボタンにせず、もらった件数だけを見せる
+  if (isOwnReview) {
+    return (
+      <span className="flex items-center gap-2 rounded-xl border border-gray-200/50 bg-gray-50 px-3 py-2 text-gray-600">
+        <FaRegHeart className="w-4 h-4" aria-hidden="true" />
+        <span className="text-sm font-medium min-w-[20px] text-center">{thanksCount}</span>
+        <span className="text-xs sr-only sm:not-sr-only font-medium">ありがとう</span>
+      </span>
+    )
   }
 
   if (!session) {
@@ -107,7 +113,8 @@ export default function ThanksButton({
           <span className="text-sm font-medium min-w-[20px] text-center">
             {thanksCount}
           </span>
-          <span className="text-xs hidden sm:inline font-medium">ありがとう</span>
+          {/* スマホの幅では件数だけを見せる。読み上げでは何のボタンか分かるように残す */}
+          <span className="text-xs sr-only sm:not-sr-only font-medium">ありがとう</span>
         </button>
         
         <LoginPromptModal
@@ -122,7 +129,8 @@ export default function ThanksButton({
   return (
     <button
       onClick={handleThanksToggle}
-      disabled={isLoading}
+      // disabled にすると、送信中にキーボードのフォーカスが外れる
+      aria-disabled={isLoading}
       className={`group relative flex items-center gap-2 px-3 py-2 rounded-xl font-medium transition-all duration-300 shadow-xs border backdrop-blur-xs overflow-hidden ${
         thanked
           ? 'bg-linear-to-r from-rose-50 to-pink-50 text-rose-600 border-rose-200/50 hover:from-rose-100 hover:to-pink-100 hover:shadow-rose-200/25'
@@ -148,7 +156,7 @@ export default function ThanksButton({
           {thanksCount}
         </div>
         
-        <span className="text-xs hidden sm:inline relative">
+        <span className="text-xs sr-only sm:not-sr-only">
           {isLoading ? '処理中...' : thanked ? 'ありがとう済み' : 'ありがとう'}
         </span>
       </div>

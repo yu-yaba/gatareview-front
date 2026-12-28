@@ -17,6 +17,8 @@ const paths = [
   '/auth/signout',
   '/admin/review-access',
   '/terms',
+  '/privacy',
+  '/faq',
   '/api/auth/session',
   '/api/public/lectures?page=1',
 ]

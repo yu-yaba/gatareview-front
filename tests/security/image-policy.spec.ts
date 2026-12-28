@@ -59,6 +59,15 @@ test('本番画像最適化はGoogleのプロフィール画像のパスだけ�
   ]) expect(allowed(url), url).toBe(false)
 })
 
+test('本番画像最適化は、サイト内の画像のうち画面で使うロゴとアイコンだけを受け付ける', () => {
+  const { config } = JSON.parse(readFileSync('.next/required-server-files.json', 'utf8'))
+  const allowed = (url: string) => !ImageOptimizerCache.validateParams({ headers: {} }, { url, w: '64', q: '75' }, config, false).errorMessage
+  for (const url of ['/white-header-title.png', '/green-footer-title.png', '/icon-96x96.png']) expect(allowed(url), url).toBe(true)
+  for (const url of ['/ogp.png', '/icon-96x96.png?v=1', '/lectures/1/opengraph-image', 'https://www.gatareview.com/ogp.png']) {
+    expect(allowed(url), url).toBe(false)
+  }
+})
+
 test('開発環境では既存のローカル画像取得を許可する', () => {
   const images = JSON.parse(execFileSync(process.execPath, ['-e', 'console.log(JSON.stringify(require("./next.config.js").images))'], {
     env: { ...process.env, NODE_ENV: 'development' }, encoding: 'utf8',

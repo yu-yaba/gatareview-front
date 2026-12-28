@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
 import Modal from 'react-modal'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { FaTimes, FaRocket, FaBookmark, FaHeart, FaShieldAlt } from 'react-icons/fa'
 import { getModalAppElement } from '@/app/_helpers/modalAppElement'
 
@@ -40,6 +40,7 @@ export default function LoginPromptModal({ isOpen, onClose, featureType }: Login
   }
 
   const featureInfo = getFeatureInfo()
+  const pathname = usePathname()
 
   return (
     <Modal
@@ -117,7 +118,7 @@ export default function LoginPromptModal({ isOpen, onClose, featureType }: Login
           {/* アクションボタン */}
           <div className="space-y-2">
             <Link
-              href="/auth/signin"
+              href={`/auth/signin?callbackUrl=${encodeURIComponent(pathname)}`}
               onClick={onClose}
               className={`w-full px-4 py-3 bg-linear-to-r ${featureInfo.color} text-white font-bold rounded-xl hover:shadow-lg transform hover:scale-105 transition-all duration-300 flex items-center justify-center group relative overflow-hidden`}
             >

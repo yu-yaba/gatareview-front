@@ -14,6 +14,8 @@ export type ReviewSchema = {
   created_at?: Date;
   updated_at?: Date;
   thanks_count?: number;
+  // 閲覧中のユーザーがありがとうを送ったかどうか。ログイン中の一覧だけが持つ。
+  thanked?: boolean;
   // 閲覧中のユーザー本人のレビューかどうか。投稿者の ID・名前・アイコンは受け取らない。
   is_own?: boolean;
 }

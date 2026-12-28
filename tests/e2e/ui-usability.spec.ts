@@ -152,7 +152,7 @@ test.describe('検索の日本語入力', () => {
     await mockHomePageData(page)
     await page.goto('/')
     await dismissInstallPromptIfVisible(page)
-    const input = page.getByPlaceholder('授業名、教授名、学部名で検索...')
+    const input = page.getByPlaceholder('授業名、教授名で検索...')
     await expect(input).toBeEditable()
     // 画面遷移の速さに左右されないよう、検索処理が呼ばれたこと自体（保存とリクエスト）を見る
     const lectureRequests: string[] = []

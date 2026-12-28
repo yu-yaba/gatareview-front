@@ -10,11 +10,11 @@ export const metadata: Metadata = indexablePageMetadata({
 
 const breadcrumb = breadcrumbJsonLd([HOME_BREADCRUMB, { name: 'プライバシーポリシー', path: '/privacy' }]);
 
-const LAST_UPDATED = '2025年12月17日';
+const LAST_UPDATED = '2026年12月25日';
 
 export default function PrivacyPolicyPage() {
   return (
-    <main className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50">
       <JsonLd data={breadcrumb} />
       <div className="max-w-4xl mx-auto px-4 py-12">
         <header className="text-center mb-10">
@@ -58,7 +58,7 @@ export default function PrivacyPolicyPage() {
               </li>
               <li>
                 <span className="font-semibold">端末・ログ情報：</span>
-                IPアドレス、ユーザーエージェント、閲覧日時、リファラ等のアクセスログ
+                IPアドレス、ユーザーエージェント、閲覧日時、リファラ等のアクセスログ、発生したエラーの種類と箇所
               </li>
               <li>
                 <span className="font-semibold">Cookie等：</span>
@@ -99,6 +99,14 @@ export default function PrivacyPolicyPage() {
               <li>
                 <span className="font-semibold">Googleアナリティクス：</span>
                 アクセス解析のために利用します（Cookie等を用いてトラフィックデータを収集します）。
+              </li>
+              <li>
+                <span className="font-semibold">Cloudflare：</span>
+                通信の中継と保護、アクセス状況や表示速度の計測のために利用します。
+              </li>
+              <li>
+                <span className="font-semibold">Sentry：</span>
+                不具合の発見と修正のために利用します。エラーの種類と発生箇所を送信し、投稿内容やアカウント情報は送信しません。
               </li>
               <li>
                 <span className="font-semibold">Googleフォーム：</span>
@@ -150,6 +158,26 @@ export default function PrivacyPolicyPage() {
                     className="text-blue-600 hover:underline"
                   >
                     Googleアナリティクス利用規約
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="https://www.cloudflare.com/ja-jp/privacypolicy/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:underline"
+                  >
+                    Cloudflare プライバシーポリシー
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="https://sentry.io/privacy/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:underline"
+                  >
+                    Sentry プライバシーポリシー
                   </a>
                 </li>
                 <li>
@@ -212,6 +240,6 @@ export default function PrivacyPolicyPage() {
           </section>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

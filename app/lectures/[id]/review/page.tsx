@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import { isEmptyObject, validateReview, handleAjaxError } from '../../../_helpers/helpers';
 import { getReviewYearOptions } from '../../../_helpers/reviewYears';
 import { success } from '@/app/_helpers/notifications';
@@ -13,22 +15,27 @@ import { useCancelOnNavigation } from '../../../_hooks/useCancelOnNavigation';
 import Loading from '../../../_components/Loading';
 import ReviewSelectField from '../../../_components/ReviewSelectField';
 import { countCharacters, REVIEW_CONTENT_MAX_LENGTH } from '../../../_helpers/reviewContent';
+import { clearReviewDraft, keptReviewDraft, registerReviewForm } from '../../../_helpers/reviewDraft';
+import { getRecaptchaToken } from '../../../_helpers/recaptcha';
 import { FaArrowLeft, FaHeart, FaBookOpen, FaUser, FaUniversity, FaStar } from 'react-icons/fa';
-
-declare global {
-  interface Window {
-    grecaptcha: any;
-  }
-}
 
 const ReviewPage = () => {
   const params = useParams<{ id: string }>();
-  const [lecture, setLecture] = useState<LectureSchema | null>(null);
-  const [review, setReview] = useState<ReviewData | null>(null);
+  // ログインの有効期限切れで作り直された場合だけ、書きかけの内容がある
+  const [draft] = useState(() => keptReviewDraft(params.id));
+  const [lecture, setLecture] = useState<LectureSchema | null>(draft?.lecture ?? null);
+  const [review, setReview] = useState<ReviewData | null>(draft?.review ?? null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingLecture, setIsLoadingLecture] = useState(true);
+  // 投稿できた後、授業のページへ移るまでの間。ここで押せると、匿名の投稿が2件になる
+  const [isPosted, setIsPosted] = useState(false);
+  const [isLoadingLecture, setIsLoadingLecture] = useState(!draft);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const [ratingValue, setRatingValue] = useState(3);
+  const [submitError, setSubmitError] = useState<ReactNode>(null);
+  const { status } = useSession();
+  // 未ログインの画面で書いた後に、ログイン中と分かったか
+  const [foundSignedIn, setFoundSignedIn] = useState(false);
+  const [ratingValue, setRatingValue] = useState(draft?.review.rating ?? 3);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
   const router = useRouter();
   const lectureRequest = useRef<AbortController | null>(null);
   const cancelLecture = useCallback(() => lectureRequest.current?.abort(), []);
@@ -90,8 +97,27 @@ const ReviewPage = () => {
     }
   ], [reviewYearOptions]);
 
+  useEffect(clearReviewDraft, []);
+  const editedAt = useRef<number | null>(null);
+  const openForm = useRef(draft);
+  useEffect(() => {
+    openForm.current = lecture && review && !isPosted
+      ? { lecture, review, editedAt: editedAt.current, submitting: isLoading }
+      : null;
+  }, [lecture, review, isLoading, isPosted]);
+  useEffect(() => registerReviewForm(() => openForm.current), []);
+
+  // 利用者が変わると画面ごと作り直されるので、開いたまま未ログインからログイン中に変わるのは、
+  // ログイン状態を確認できずに未ログインの画面を出していたときだけ（ClientProviders）
+  const wasSignedOut = useRef(false);
+  useEffect(() => {
+    if (status === 'unauthenticated') wasSignedOut.current = true;
+    if (status === 'authenticated' && wasSignedOut.current && editedAt.current) setFoundSignedIn(true);
+  }, [status]);
+
   // 講義詳細取得
   useEffect(() => {
+    if (draft) return;
     const controller = new AbortController();
     lectureRequest.current = controller;
     const fetchLecture = async () => {
@@ -120,7 +146,8 @@ const ReviewPage = () => {
       } catch (error) {
         if (controller.signal.aborted) return;
         handleAjaxError("授業の取得に失敗しました");
-        router.push('/reviews/new');
+        // push だと、「戻る」でこの画面に戻り、また失敗して移動するのを繰り返す
+        router.replace('/reviews/new');
       } finally {
         if (!controller.signal.aborted) setIsLoadingLecture(false);
       }
@@ -128,11 +155,12 @@ const ReviewPage = () => {
 
     fetchLecture();
     return () => controller.abort();
-  }, [params.id, router]);
+  }, [params.id, router, draft]);
 
   // レビューフォームのロジック（最適化）
   const updateReview = useCallback((name: string, value: string | number) => {
     if (!review) return;
+    editedAt.current = Date.now();
     setReview((prevReview) => ({ ...prevReview!, [name]: value }));
   }, [review]);
 
@@ -210,6 +238,7 @@ const ReviewPage = () => {
       if (request.signal.aborted) return;
 
       if (res.data.success) {
+        setIsPosted(true);
         success('レビューを登録しました');
         router.push(`/lectures/${lecture.id}`);
       } else {
@@ -233,6 +262,16 @@ const ReviewPage = () => {
         handleAjaxError("ログインが必要です");
       } else if (status === 403) {
         handleAjaxError("権限がありません");
+      } else if (status === 429) {
+        handleAjaxError(errorData?.error || "リクエストが多すぎます。しばらく待ってから再試行してください");
+      } else if (error.request && (!status || status >= 500)) {
+        // 応答だけが届かず、投稿は保存されていることがある。匿名の投稿は、押し直すと2件になる。
+        // 同じタブで授業のページへ移ると入力した内容が消えるため、別のタブで開く
+        setSubmitError(<>
+          投稿できたか確認できませんでした。もう一度押すと、同じレビューが2件になることがあります。先に
+          <Link href={`/lectures/${lecture.id}`} target="_blank" rel="noopener" className="font-bold underline">授業のページ（新しいタブ）</Link>
+          で、投稿が表示されていないか確認してください。入力した内容は残っています。
+        </>);
       } else {
         handleAjaxError("レビューの登録に失敗しました");
       }
@@ -246,28 +285,27 @@ const ReviewPage = () => {
     const errors = validateReview(review);
     if (!isEmptyObject(errors)) {
       setFormErrors(errors);
-    } else {
-      setFormErrors({});
-      if (!window.grecaptcha) {
-        setFormErrors({ recaptcha: 'reCAPTCHAが読み込まれていません。ページをリロードしてください。' });
-        return;
-      }
-      const request = beginMutation();
-      if (!request) return;
-      setIsLoading(true);
-      try {
-        const SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY!;
-        const token = await window.grecaptcha.execute(SITE_KEY, { action: 'submit' });
-        if (request.signal.aborted) return;
-        await addReview(review, token, request);
-      } catch (error) {
-        if (request.signal.aborted) return;
-        handleAjaxError("reCAPTCHAの取得に失敗しました");
-        setFormErrors({ recaptcha: 'reCAPTCHAの検証に失敗しました。' });
-      } finally {
-        request.finish();
-        if (!request.signal.aborted) setIsLoading(false);
-      }
+      // 検証しているのはコメントだけ。直す欄へ移動し、読み上げでも理由が伝わるようにする
+      contentRef.current?.focus();
+      return;
+    }
+    setFormErrors({});
+    setSubmitError(null);
+    const request = beginMutation();
+    if (!request) return;
+    setIsLoading(true);
+    try {
+      const token = await getRecaptchaToken();
+      if (request.signal.aborted) return;
+      await addReview(review, token, request);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      setSubmitError(
+        '自動投稿を防ぐための確認（reCAPTCHA）に接続できず、投稿できませんでした。通信状態と、広告ブロックなどの設定を確認して、もう一度お試しください。入力した内容は残っています。',
+      );
+    } finally {
+      request.finish();
+      if (!request.signal.aborted) setIsLoading(false);
     }
   }, [review, addReview, beginMutation]);
 
@@ -322,10 +360,10 @@ const ReviewPage = () => {
         {/* レビューフォームカード */}
         <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border border-green-100/50 hover:shadow-2xl transition-all duration-300 p-6 md:p-8">
           <form onSubmit={handleSubmit} className="space-y-8">
-            {/* 評価セクション */}
+            {/* 評価セクション。label で囲むと、余白のクリックが先頭の「1つ星」ボタンに届いて評価が変わるため group にする */}
             <div>
-              <label className="block">
-                <p className="font-bold mb-4 text-gray-800 text-lg">
+              <div role="group" aria-labelledby="rating-label">
+                <p id="rating-label" className="font-bold mb-4 text-gray-800 text-lg">
                   総合評価
                   <span className="ml-3 text-sm font-normal text-red-500 bg-red-100 px-3 py-1 rounded-full">
                     必須
@@ -338,9 +376,10 @@ const ReviewPage = () => {
                         key={star}
                         type="button"
                         onClick={() => starOnChange(star)}
-                        className={`p-2 transition-all duration-300 transform hover:scale-125 focus:outline-hidden focus:scale-125 ${star <= ratingValue ? 'text-yellow-300' : 'text-gray-300'
+                        className={`p-2 rounded-full transition-all duration-300 transform hover:scale-125 focus:outline-hidden focus:scale-125 focus-visible:ring-2 focus-visible:ring-green-600 ${star <= ratingValue ? 'text-yellow-300' : 'text-gray-300'
                           }`}
                         aria-label={`${star}つ星を選択`}
+                        aria-pressed={star === ratingValue}
                       >
                         <FaStar className="w-8 h-8 drop-shadow-xs" />
                       </button>
@@ -351,7 +390,7 @@ const ReviewPage = () => {
                     <span className="text-lg text-gray-600 ml-1">/ 5</span>
                   </div>
                 </div>
-              </label>
+              </div>
             </div>
 
             {/* select要素を動的生成 */}
@@ -381,6 +420,7 @@ const ReviewPage = () => {
                   </span>
                 </p>
                 <textarea
+                  ref={contentRef}
                   cols={30}
                   rows={6}
                   id="content"
@@ -403,6 +443,25 @@ const ReviewPage = () => {
               {renderFieldError('content')}
             </div>
 
+            {draft && (
+              <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                ログインの有効期限が切れました。このまま投稿すると、ログインなしの投稿になります。ログインして投稿する場合は、先にコメントをコピーしてから、ログインし直してください。
+                {draft.submitting && '送信の途中だったため、投稿が済んでいる可能性があります。もう一度投稿する前に、授業詳細で確認してください。'}
+              </p>
+            )}
+
+            {foundSignedIn && (
+              <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                入力の途中で、ログイン中と確認できました。このまま投稿すると、ログイン中のアカウントの投稿になります。
+              </p>
+            )}
+
+            {submitError && (
+              <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
+                {submitError}
+              </p>
+            )}
+
             {/* ボタンセクション */}
             <div className="flex flex-col sm:flex-row gap-4 pt-8 border-t border-gray-200">
               <button
@@ -417,7 +476,7 @@ const ReviewPage = () => {
 
               <button
                 type="submit"
-                disabled={isLoading || isSessionLoading}
+                disabled={isLoading || isPosted || isSessionLoading}
                 className="flex-1 px-8 py-4 bg-linear-to-r from-green-500 to-green-600 text-white font-bold rounded-2xl hover:from-green-600 hover:to-green-700 transform hover:scale-105 transition-all duration-300 shadow-2xl hover:shadow-green-500/25 flex items-center justify-center relative overflow-hidden group disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:scale-100"
               >
                 <div className="absolute inset-0 bg-linear-to-r from-green-400 to-green-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
@@ -431,7 +490,7 @@ const ReviewPage = () => {
                 ) : (
                   <>
                     <FaHeart className="mr-2 relative z-10 transform group-hover:scale-125 group-hover:rotate-12 transition-all duration-300" />
-                    <span className="relative z-10">レビューを投稿</span>
+                    <span className="relative z-10">{isPosted ? '投稿しました' : 'レビューを投稿'}</span>
                   </>
                 )}
               </button>
