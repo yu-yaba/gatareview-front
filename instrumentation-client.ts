@@ -6,6 +6,7 @@ Sentry.init(sentryOptions(process.env.NEXT_PUBLIC_SENTRY_DSN, process.env.NEXT_P
 
 // Next.js が、画面の移動を始めるたびに呼ぶ
 export function onRouterTransitionStart(href: string, navigationType: string) {
-  markRequestStart()
+  // 「戻る」「進む」（traverse）は、前に取得した内容を表示する
+  if (navigationType !== 'traverse') markRequestStart()
   Sentry.captureRouterTransitionStart(href, navigationType)
 }

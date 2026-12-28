@@ -9,7 +9,9 @@ interface ReviewChange {
   reviewId: number
   // 操作した利用者。別の利用者の表示には重ねない
   backendToken: string | null | undefined
-  // 何番目に始めた操作か。状態を読んだだけのときは 0
+  // 操作の結果か、状態を読んだだけか
+  kind: 'operation' | 'read'
+  // 何番目に始めたか
   order: number
   // 変わった項目。null は削除
   fields: Partial<ReviewSchema> | null
@@ -17,7 +19,7 @@ interface ReviewChange {
 
 const changes: ReviewChange[] = []
 const listeners = new Set<() => void>()
-let operationCount = 0
+let startedCount = 0
 // 最後にサーバーから取得し始めた時点で、記録済みだった結果の数
 let countAtRequest = 0
 // 受け取ったレビューごとの、その数。そこまでの結果は、受け取った内容に含まれているので重ねない
@@ -28,25 +30,22 @@ export function markRequestStart() {
   countAtRequest = changes.length
 }
 
-function start(reviewId: number, backendToken: string | null | undefined, order: number) {
+// 操作や、状態の読み取りを始めるときに呼び、成功したら、返した関数に結果を渡す
+export function startReviewChange(
+  reviewId: number, backendToken: string | null | undefined, kind: ReviewChange['kind'] = 'operation',
+) {
+  const order = ++startedCount
   const countAtStart = changes.length
   return (fields: ReviewChange['fields']) => {
-    // 応答を待つ間に、後から始めた操作の結果が記録されていたら、遅れて届いた古い結果で上書きしない
-    if (changes.slice(countAtStart).some(change =>
-      change.reviewId === reviewId && change.backendToken === backendToken && change.order > order)) return
-    changes.push({ reviewId, backendToken, order, fields })
+    // 応答を待つ間に、より新しい結果が記録されていたら、遅れて届いた古い結果で上書きしない。新しさは始めた順で決める。
+    // 操作と読み取りが重なったときは、読んだ状態が操作の前のものかもしれないので、操作の結果を優先する
+    const isOutdated = changes.slice(countAtStart).some(change =>
+      change.reviewId === reviewId && change.backendToken === backendToken
+      && (change.kind === kind ? change.order > order : kind === 'read'))
+    if (isOutdated) return
+    changes.push({ reviewId, backendToken, kind, order, fields })
     listeners.forEach(listener => listener())
   }
-}
-
-// 操作を始めるときに呼び、成功したら、返した関数に結果を渡す
-export function startReviewChange(reviewId: number, backendToken: string | null | undefined) {
-  return start(reviewId, backendToken, ++operationCount)
-}
-
-// 状態を読み始めるときに呼び、読めたら、返した関数に渡す。待つ間に操作が成功したら、読んだ状態は使わない
-export function startReviewRead(reviewId: number, backendToken: string | null | undefined) {
-  return start(reviewId, backendToken, 0)
 }
 
 function subscribe(listener: () => void) {

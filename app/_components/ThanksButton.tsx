@@ -6,7 +6,7 @@ import { FaHeart, FaRegHeart, FaSpinner } from 'react-icons/fa'
 import LoginPromptModal from './LoginPromptModal'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
 import { apiErrorMessage } from '../_helpers/helpers'
-import { startReviewChange, startReviewRead } from '../_hooks/useReviewChanges'
+import { startReviewChange } from '../_hooks/useReviewChanges'
 
 interface ThanksButtonProps {
   reviewId: number
@@ -23,7 +23,7 @@ export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwn
   const [showLoginModal, setShowLoginModal] = useState(false)
 
   const fetchThanksStatus = useCallback(async () => {
-    const record = startReviewRead(reviewId, session?.backendToken)
+    const record = startReviewChange(reviewId, session?.backendToken, 'read')
     try {
       const headers: { [key: string]: string } = {};
       if (session?.backendToken) {
