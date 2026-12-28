@@ -470,7 +470,7 @@ const LectureList = ({ initialData, initialQuery, generatedAt }: InitialSearchPr
     ['content_quality', 'contentQuality', '内容充実度', confirmedContentQuality, setTempContentQuality, setConfirmedContentQuality],
   ] as const).filter(([, , , value]) => value);
 
-  // 外す条件だけを変える。入力の途中で、まだ検索していないほかの条件は残す
+  // 外す条件だけを変える。入力の途中で、まだ検索していない他の条件は残す
   const removeDetail = ([key, name, , , setTemp, setConfirmed]: typeof appliedDetails[number]) => {
     setTemp('');
     setConfirmed('');

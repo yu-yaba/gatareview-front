@@ -15,8 +15,8 @@ type SessionValue = NonNullable<ContextType<typeof SessionContext>>
 const EXPIRY_MARGIN_MS = 5_000
 const CHECK_TIMEOUT_MS = 10_000
 
-// next-auth がページを開くたびに送っていた通知と同じもの。ほかのタブは、受け取るとログイン状態を取り直す。
-// これがないと、あるタブでログインしても、開いたままのほかのタブは未ログインのまま変わらない。
+// next-auth がページを開くたびに送っていた通知と同じもの。他のタブは、受け取るとログイン状態を取り直す。
+// これがないと、あるタブでログインしても、開いたままの他のタブは未ログインのまま変わらない。
 function notifyOtherTabs() {
   writeStorage('localStorage', 'nextauth.message', JSON.stringify({
     event: 'session', data: { trigger: 'getSession' }, timestamp: Date.now(),

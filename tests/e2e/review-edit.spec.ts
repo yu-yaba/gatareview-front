@@ -48,7 +48,7 @@ for (const scenario of [
       await expect(modal).toBeVisible()
     } else {
       await expect(modal).toHaveCount(0)
-      // 変えた項目だけを送る（変えていない短い本文を送り直さない）
+      // 変えた項目だけを送る（変えていない短い本文は送らない）
       expect(updated).toEqual({ rating: 4.5 })
     }
   })

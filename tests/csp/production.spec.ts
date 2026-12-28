@@ -148,7 +148,7 @@ test.describe('公開中と同じビルドでしか分からない動き', () =>
     expect(requests.filter(({ path }) => path.startsWith(`/api/v1/lectures/${String(firstId).slice(0, 5)}`))).toEqual([])
   })
 
-  test('あるタブでログインすると、開いたままのほかのタブにも反映される', async ({ page, context }) => {
+  test('あるタブでログインすると、開いたままの他のタブにも反映される', async ({ page, context }) => {
     const user = { id: '1', name: 'テスト利用者', email: 'test@example.com' }
     let signedIn = false
     await context.route('**/api/auth/session**', route => route.fulfill({

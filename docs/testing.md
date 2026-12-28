@@ -24,7 +24,7 @@ npm run verify
 - `verify`: lint、typecheck、test:unit、e2e:smoke を連続実行する。
 
 ## CI
-PR では `.github/workflows/frontend.yml` の次のジョブが同時に動く。`merge-ready` は、ほかのジョブがすべて成功したときだけ成功する。画面の動作は、この1つで判断できる。
+PR では `.github/workflows/frontend.yml` の次のジョブが同時に動く。`merge-ready` は、他のジョブがすべて成功したときだけ成功する。画面の動作は、この1つで判断できる。
 
 別に動く `npm-audit`（使っているパッケージの弱点）と CodeQL（コードの弱点）は含まない。新しい弱点が公表されると、変更していないコードでも失敗することがあるため、分けている。
 
@@ -35,6 +35,8 @@ PR では `.github/workflows/frontend.yml` の次のジョブが同時に動く�
 | `iphone` | 主な操作を WebKit で実行する |
 | `merge-ready` | 上のすべてが成功したか |
 
+ブラウザは、Playwright の公式イメージ（`mcr.microsoft.com/playwright`）に入っているものを使う。`@playwright/test` を上げたら、`frontend.yml` にあるイメージの番号も合わせる。合わせ忘れても、足りないブラウザを取得してから実行するので、テストは動く。
+
 ## Playwright
 E2E は `tests/e2e/` に置く。
 
@@ -43,7 +45,7 @@ E2E は `tests/e2e/` に置く。
 - `accessibility.spec.ts`: 主な画面を axe（アクセシビリティの自動チェック）にかけ、名前のないボタンや入力欄などを見つける。文字色の濃さは対象外。
 - `iphone.spec.ts`: 主な操作。Chromium と WebKit の両方で実行する。
 - `review-access.helpers.ts`: テスト補助。
-- そのほかの `*.spec.ts`: 何を守るテストかを、各ファイルの先頭のコメントかテスト名に書く。
+- その他の `*.spec.ts`: 何を守るテストかを、各ファイルの先頭のコメントかテスト名に書く。
 - `compile-pages.ts`: テスト開始前に各ページを一度開き、`next dev` のコンパイルを済ませる。新しいページをテストするときは `paths` に加える。加えないと、CI ではコンパイルと表示を合わせて5秒を超え、画面遷移のテストが1回目だけ失敗することがある。
 
 ブラウザ未インストール環境では以下を実行する。

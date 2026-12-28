@@ -360,7 +360,7 @@ export default function MyPage() {
                     <div className="text-4xl font-bold text-amber-800 mb-1">
                       {mypageData.ranking_position.position}位
                     </div>
-                    <p className="text-sm text-amber-800">ほかの人の投稿は、前月末までの分で数えています</p>
+                    <p className="text-sm text-amber-800">他の人の投稿は、前月末までの分で数えています</p>
                   </div>
                 </div>
               )}

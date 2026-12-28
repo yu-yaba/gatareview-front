@@ -8,7 +8,7 @@ import {
 
 // 主な画面を axe（アクセシビリティの自動チェック）にかける。ボタンや入力欄の名前がない、見出しやラベルの
 // 関連付けが切れている、といった問題を、画面を直すたびに見つけるため。
-// 文字色の濃さ（color-contrast）は、配色全体の見直しが要るため対象外にしている。
+// 文字色の濃さ（color-contrast）は、配色全体の見直しが必要なため対象外にしている。
 
 const axe = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
 const loggedIn = {

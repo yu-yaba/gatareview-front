@@ -28,6 +28,11 @@ jobs:
   # 書き方・型・関数のテストと、本番ビルドのテスト（キャッシュ、SEO、PWA、CSP）
   build:
     runs-on: ubuntu-24.04
+    # ブラウザと必要なライブラリが入った、Playwright の公式イメージで動かす。
+    # Ubuntu の配信元から毎回取得すると、遅い日は準備だけで10分以上かかり、時間切れになるため
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1001
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -41,7 +46,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit
-      - run: npx playwright install --with-deps chromium
+      # イメージと package.json のバージョンが同じなら、何も取得せずに終わる（他のジョブも同じ）
+      - run: npx playwright install chromium
       - name: Build and test the production build
         run: |
           node tests/e2e/mock-backend.mjs &
@@ -58,6 +64,9 @@ jobs:
   # 画面の操作テスト。1台では12分かかるため、ファイル単位で分けて同時に実行する
   e2e:
     runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1001
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -72,12 +81,15 @@ jobs:
           node-version: '24.22.1'
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: npm run e2e -- --shard=${{ matrix.shard }}/3
 
   # iPhone の Safari と同じ描画エンジン（WebKit）で、主な操作を確認する
   iphone:
     runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --user 1001
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -88,7 +100,7 @@ jobs:
           node-version: '24.22.1'
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps webkit
+      - run: npx playwright install webkit
       - run: npm run e2e:iphone
 
   # マージしてよいかを1つにまとめる。上のジョブが1つでも失敗・中止・未実行なら失敗する
