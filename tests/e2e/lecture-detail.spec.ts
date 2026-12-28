@@ -121,6 +121,23 @@ test('「ありがとう」とブックマークは、続けて押しても1回�
   expect(sent).toEqual(['thanks', 'bookmarks'])
 })
 
+test('2つのレビューの「ありがとう」を続けて押し、先に押した方の応答が後から届いても、どちらの結果も表示する', async ({ page }) => {
+  const [first, second] = [ownReview, otherReview].map(review => ({ ...review, is_own: false, thanked: false, thanks_count: 1 }))
+  await openLecture(page, [first, second])
+  let respondToFirst = () => {}
+  await page.route('**/api/v1/reviews/*/thanks', async route => {
+    if (route.request().url().includes(`/reviews/${first.id}/`)) await new Promise<void>(resolve => { respondToFirst = resolve })
+    await route.fulfill({ json: { thanked: true, thanks_count: 2 } })
+  })
+  const thanks = page.locator('main button', { hasText: /ありがとう|処理中/ })
+  await thanks.first().click()
+  await thanks.last().click()
+  await expect(thanks.last()).toContainText(/2\s*ありがとう済み/)
+  respondToFirst()
+  await expect(thanks.first()).toContainText(/2\s*ありがとう済み/)
+  await expect(thanks.last()).toContainText(/2\s*ありがとう済み/)
+})
+
 test('レビューを編集して別の画面へ移り、「戻る」で開いても、編集後の内容を表示する', async ({ page }) => {
   const own = { ...ownReview, is_own: true, thanked: false }
   const content = '編集した後の本文です。戻ってきたときにも、この内容が表示されることを確認します。'

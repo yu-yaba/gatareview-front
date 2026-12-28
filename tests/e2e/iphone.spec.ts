@@ -106,4 +106,7 @@ test('「ありがとう」を押し、再読み込みしてから取り消し�
   await page.reload()
   await thanks.click()
   await expect(thanks).toHaveAccessibleName(/1\s*ありがとう$/)
+  // マイページでの操作も同じ番号で数えるので、Cookie はサイト全体で共有する
+  const cookies = await page.context().cookies()
+  expect(cookies.find(cookie => cookie.name === 'last-review-change')).toMatchObject({ value: '2', path: '/' })
 })
