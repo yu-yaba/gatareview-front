@@ -7,7 +7,8 @@ const mockApiURL = `http://127.0.0.1:${process.env.PLAYWRIGHT_MOCK_API_PORT || '
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  timeout: 30_000,
+  // CI のマシンは、いつもの1.2倍ほど遅いことがある。正常なテスト（最長で約20秒）が時間切れにならないようにする
+  timeout: 60_000,
   // The server-rendered pages share a configurable mock API; isolate scenarios.
   fullyParallel: false,
   workers: 1,

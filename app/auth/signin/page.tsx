@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { FaBookOpen, FaStar, FaHeart, FaUsers, FaCheckCircle, FaBolt, FaShieldAlt, FaRocket, FaBookmark, FaEdit } from 'react-icons/fa'
 import Cookies from 'js-cookie'
+import { loginDestination } from '../../_helpers/loginDestination'
 import { signOutWithRevocation } from '../../_helpers/signOut'
 
 // NextAuthのエラーコード（pages.error もこの画面）と、401時のセッション終了を利用者向けに説明する。
@@ -34,9 +35,7 @@ function SignInPageContent() {
   const searchParams = useSearchParams()
   const errorCode = searchParams.get('error')
   const [signInError, setSignInError] = useState<string | null>(() => signInErrorMessage(errorCode))
-  // ログイン後の戻り先。別のサイトへ移動させる細工を防ぐため、ログインの案内がある授業詳細だけを受け付ける。
-  // Google での操作をキャンセルすると、NextAuth が「https://〜」を付けて返すので、パスだけを使う
-  const destination = /^(?:https?:\/\/[^/?#]+)?(\/lectures\/\d+)$/.exec(searchParams.get('callbackUrl') ?? '')?.[1] ?? '/mypage'
+  const destination = loginDestination(searchParams.get('callbackUrl'))
 
   useEffect(() => {
     setSignInError(signInErrorMessage(errorCode))

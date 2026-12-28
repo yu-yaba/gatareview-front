@@ -49,21 +49,17 @@ test('レビュー閲覧の案内と、別のアカウントでのログイン�
   await expect(page.locator('a[href*="force=true"]')).toHaveAttribute('href', `/auth/signin?force=true&${returnTo}`)
 })
 
-test('ログイン後の戻り先は授業詳細だけを受け付け、それ以外はマイページへ移る', async ({ page }) => {
+// 受け付ける戻り先の一覧は、関数のテスト（tests/unit/login-destination.test.cjs）で確認する
+test('ログイン中にログイン画面を開くと、授業詳細なら戻り、それ以外の戻り先ならマイページへ移る', async ({ page }) => {
   await mockSession(page, loggedIn)
   await mockLectureDetail(page, fixtures.lectureResponse)
   await page.route('**/api/v1/mypage', route => route.fulfill({ json: fixtures.mypageResponse }))
   const lecturePath = `/lectures/${fixtures.lectureId}`
-  // Google での操作をキャンセルすると「https://〜」が付く。どのサイトの URL でも、パスだけを使う
-  for (const callbackUrl of [lecturePath, `https://example.invalid${lecturePath}`]) {
-    await page.goto(`/auth/signin?${new URLSearchParams({ callbackUrl })}`)
-    await expect(page, callbackUrl).toHaveURL(lecturePath)
-  }
-  for (const callbackUrl of [
-    '//example.invalid', '/\\example.invalid', 'https://example.invalid/mypage', 'javascript:alert(1)',
-    '/lectures/1/../../auth/signout', '/lectures/1?next=//example.invalid', '/lectures/1\n',
+  for (const [callbackUrl, destination] of [
+    [`https://example.invalid${lecturePath}`, lecturePath],
+    ['//example.invalid', '/mypage'],
   ]) {
     await page.goto(`/auth/signin?${new URLSearchParams({ callbackUrl })}`)
-    await expect(page, callbackUrl).toHaveURL(/\/mypage$/)
+    await expect(page, callbackUrl).toHaveURL(destination)
   }
 })

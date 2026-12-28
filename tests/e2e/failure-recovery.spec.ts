@@ -62,7 +62,7 @@ test('ログイン状態の最初の取得に失敗しても、ログイン画�
 })
 
 // ログイン中でも、確認に2回続けて失敗すると、仮に未ログインとして画面を使えるようにする
-async function startReviewWithoutSession(page: Page) {
+async function startReviewWithoutSession(page: Page, content = fixtures.secondReview.content) {
   const session = { unavailable: true }
   await page.clock.install()
   await mockSession(page, loggedIn)
@@ -74,27 +74,28 @@ async function startReviewWithoutSession(page: Page) {
   await page.route('**/api/auth/session**', route => session.unavailable
     ? route.fulfill({ status: 500, json: {} }) : route.fallback())
   await page.goto(`/lectures/${fixtures.lectureId}/review`)
-  await page.locator('#content').fill(fixtures.secondReview.content)
+  if (content) await page.locator('#content').fill(content)
   await page.clock.fastForward(1_000)
   await expect(page.getByRole('banner').getByRole('link', { name: 'ログイン' })).toBeVisible()
   session.unavailable = false
 }
 const accountLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /マイページ/ })
+const foundSignedIn = (page: Page) => page.getByText('このまま投稿すると、ログイン中のアカウントの投稿になります')
 
 test('ログイン状態を確認できない間に書いたレビューは、後で確認できても消えず、誰の投稿になるかを伝える', async ({ page }) => {
   await startReviewWithoutSession(page)
-  const notice = page.getByText('このまま投稿すると、ログイン中のアカウントの投稿になります')
-  await expect(notice).toHaveCount(0)
+  await expect(foundSignedIn(page)).toHaveCount(0)
   await page.clock.fastForward(10_000)
   await expect(accountLink(page)).toBeVisible()
   await expect(page.locator('#content')).toHaveValue(fixtures.secondReview.content)
-  await expect(notice).toBeVisible()
+  await expect(foundSignedIn(page)).toBeVisible()
 })
 
 test('ログイン状態を確認できない間に通信が戻ったら、次の確認を待たずに確認し直す', async ({ page }) => {
-  await startReviewWithoutSession(page)
+  await startReviewWithoutSession(page, '')
   await page.evaluate(() => { window.dispatchEvent(new Event('online')) })
   await expect(accountLink(page)).toBeVisible({ timeout: 3_000 }) // 次の確認は約10秒後
+  await expect(foundSignedIn(page)).toHaveCount(0) // 何も入力していなければ、伝える必要がない
 })
 
 test('ログイン状態を確認できない間の投稿は、断った後に確認し直し、もう一度押すと投稿できる', async ({ page }) => {
