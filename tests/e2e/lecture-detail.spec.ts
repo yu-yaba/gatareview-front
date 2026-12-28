@@ -57,6 +57,12 @@ test('「ありがとう」の状態は一覧から分かるので1件ずつ問�
   await expect(thanks).toHaveAccessibleName(/2\s*ありがとう済み/)
   await leaveAndComeBack(page)
   await expect(thanks).toHaveAccessibleName(/2\s*ありがとう済み/)
+
+  // リンクから開き直したときは、その間に他の人が送った分も含む、サーバーの最新の内容を表示する
+  await mockReviews(page, [own, { ...other, thanked: true, thanks_count: 5 }])
+  await page.locator('header a[href="/"]').click()
+  await page.locator(`main a[href="${path}"]`).first().click()
+  await expect(thanks).toHaveAccessibleName(/5\s*ありがとう済み/)
   expect(asked).toEqual(['POST'])
 })
 
@@ -114,6 +120,67 @@ test('レビューを編集して別の画面へ移り、「戻る」で開い�
   await expect(page.getByText(content)).toBeVisible()
   await leaveAndComeBack(page)
   await expect(page.getByText(content)).toBeVisible()
+})
+
+test('「ありがとう」と編集の応答が、別の画面へ移った後に届いても、「戻る」で開いた画面に反映する', async ({ page }) => {
+  const own = { ...ownReview, is_own: true, thanked: false }
+  const other = { ...otherReview, is_own: false, thanked: false, thanks_count: 1 }
+  const content = '応答を待たずに画面を移った後に、保存できたと分かった本文です。もう一度編集しても、この内容から始まります。'
+  await openLecture(page, [own, other])
+  const held: Array<() => void> = []
+  const hold = () => new Promise<void>(resolve => { held.push(resolve) })
+  await page.route(`**/api/v1/reviews/${other.id}/thanks`, async route => {
+    await hold()
+    await route.fulfill({ json: { thanked: true, thanks_count: 2 } })
+  })
+  await page.route(`**/api/v1/reviews/${own.id}`, async route => {
+    await hold()
+    await route.fulfill({ json: { success: true, review: { ...own, content } } })
+  })
+  await page.getByRole('button', { name: /ありがとう/ }).click()
+  await page.getByRole('button', { name: '編集', exact: true }).click()
+  await page.getByLabel('レビュー内容').fill(content)
+  await page.getByRole('button', { name: '更新', exact: true }).click()
+  await expect.poll(() => held.length).toBe(2)
+  // 応答を待つ間は編集画面を閉じられないので、ブラウザの操作で離れたときと同じように、画面だけを移る
+  await page.locator('header a[href="/"]').dispatchEvent('click')
+  await expect(page).toHaveURL(url => url.pathname === '/')
+  held.forEach(respond => respond())
+  await expect(page.getByText('レビューが更新されました')).toBeVisible()
+
+  await page.goBack()
+  await expect(page.getByText(content)).toBeVisible()
+  await expect(page.locator('main button', { hasText: 'ありがとう済み' })).toContainText('2')
+  await page.locator('main button', { hasText: /^編集$/ }).click()
+  await expect(page.getByLabel('レビュー内容')).toHaveValue(content)
+})
+
+test('マイページで編集・削除したレビューは、「戻る」で開いた授業のページにも反映する', async ({ page }) => {
+  const [edited, deleted] = [ownReview, otherReview].map(review => ({ ...review, is_own: true, thanked: false }))
+  const content = 'マイページで編集した後の本文です。授業のページへ戻ったときにも、この内容を表示します。'
+  await openLecture(page, [edited, deleted])
+  const onMypage = [edited, deleted].map(review => ({ ...fixtures.mypageResponse.user_reviews[0], ...review }))
+  await page.route('**/api/v1/mypage', route => route.fulfill({ json: { ...fixtures.mypageResponse, user_reviews: onMypage } }))
+  await page.route(/\/api\/v1\/reviews\/\d+$/, route => route.fulfill({
+    json: route.request().method() === 'DELETE' ? { success: true } : { success: true, review: { ...edited, content } },
+  }))
+  page.on('dialog', dialog => dialog.accept())
+  await page.locator('header a[href="/mypage"]').click()
+  await expect(page.locator('h1', { hasText: 'マイページ' })).toBeVisible()
+  const edit = page.locator('main button', { hasText: '編集' })
+  await edit.first().click()
+  await page.getByLabel('レビュー内容').fill(content)
+  await page.getByRole('button', { name: '更新', exact: true }).click()
+  await expect(page.getByLabel('レビュー内容')).toHaveCount(0)
+  await edit.last().click()
+  await page.getByRole('button', { name: '削除', exact: true }).click()
+  await expect(page.getByText('レビューが削除されました')).toBeVisible()
+
+  await page.goBack()
+  await expect(page.locator('h1', { hasText: fixtures.lectureResponse.title })).toBeVisible()
+  await expect(page.getByText(content)).toBeVisible()
+  await expect(page.getByText(deleted.content)).toHaveCount(0)
+  await expect(page.getByText('(1件のレビュー)')).toBeVisible()
 })
 
 test('ぼかして見せる架空の文章を、本物のレビューとして読み上げない', async ({ page }) => {

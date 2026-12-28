@@ -6,26 +6,19 @@ import { FaHeart, FaRegHeart, FaSpinner } from 'react-icons/fa'
 import LoginPromptModal from './LoginPromptModal'
 import { handleBackendUnauthorized } from '../_helpers/sessionExpiry'
 import { apiErrorMessage } from '../_helpers/helpers'
+import { recordReviewChange } from '../_hooks/useReviewChanges'
 
 interface ThanksButtonProps {
   reviewId: number
-  // 分かっているときに渡すと、現在の状態を取得する通信を省く
-  initialThanked?: boolean
-  initialThanksCount?: number
+  // 送ったかどうか。分からない（undefined）ときだけ、ここで取得する
+  thanked?: boolean
+  thanksCount?: number
   isOwnReview?: boolean
-  onThanksChange?: (thanked: boolean, thanksCount: number) => void
 }
 
-export default function ThanksButton({ 
-  reviewId, 
-  initialThanked, 
-  initialThanksCount = 0,
-  isOwnReview = false,
-  onThanksChange 
-}: ThanksButtonProps) {
+// 押した結果は useReviewChanges に記録し、授業のページがそれを反映した値を渡し直す
+export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwnReview = false }: ThanksButtonProps) {
   const { data: session } = useSession()
-  const [thanked, setThanked] = useState(initialThanked ?? false)
-  const [thanksCount, setThanksCount] = useState(initialThanksCount)
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
 
@@ -46,8 +39,11 @@ export default function ThanksButton({
       if (res.ok) {
         const data = await res.json()
         if (id !== latestFetch.current) return
-        setThanked(data.thanked)
-        setThanksCount(data.thanks_count)
+        recordReviewChange({
+          reviewId,
+          backendToken: session?.backendToken,
+          fields: { thanked: data.thanked, thanks_count: data.thanks_count },
+        })
       } else if (res.status === 401) {
         void handleBackendUnauthorized(session?.backendToken)
       }
@@ -57,10 +53,10 @@ export default function ThanksButton({
   }, [reviewId, session])
 
   useEffect(() => {
-    if (session && !isOwnReview && initialThanked === undefined) {
+    if (session && !isOwnReview && thanked === undefined) {
       fetchThanksStatus()
     }
-  }, [session, isOwnReview, initialThanked, fetchThanksStatus])
+  }, [session, isOwnReview, thanked, fetchThanksStatus])
 
   const handleThanksToggle = async () => {
     if (isLoading) return
@@ -86,13 +82,11 @@ export default function ThanksButton({
       if (res.ok) {
         const data = await res.json()
         latestFetch.current += 1
-        const newThanked = !thanked
-        const newThanksCount = data.thanks_count
-        
-        setThanked(newThanked)
-        setThanksCount(newThanksCount)
-        
-        onThanksChange?.(newThanked, newThanksCount)
+        recordReviewChange({
+          reviewId,
+          backendToken: session.backendToken,
+          fields: { thanked: !thanked, thanks_count: data.thanks_count },
+        })
       } else if (res.status === 401) {
         void handleBackendUnauthorized(session.backendToken)
       } else {

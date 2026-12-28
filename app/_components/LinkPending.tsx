@@ -10,7 +10,7 @@ export default function LinkPending() {
     <span
       aria-hidden="true"
       data-pending={pending}
-      className={`absolute inset-x-6 bottom-0 h-1 rounded-full bg-green-600 transition-opacity ${pending ? 'animate-pulse opacity-100 delay-200' : 'opacity-0'}`}
+      className={`absolute inset-x-6 bottom-0 h-1 rounded-full bg-green-600 transition-opacity ${pending ? 'animate-pulse opacity-100 delay-200 motion-reduce:animate-none' : 'opacity-0'}`}
     />
   );
 }

@@ -59,6 +59,17 @@ for (const [path, heading] of [
     await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeFocused()
     await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeInViewport()
   })
+
+  test(`${path}: 取得に失敗した後の再試行で表示できたら、見出しにフォーカスが移る`, async ({ page }) => {
+    let failing = true
+    await page.route(`**/api/v1${path}**`, route => failing ? route.fulfill({ status: 503, json: {} }) : route.fallback())
+    await page.goto(path)
+    const retry = page.getByRole('button', { name: '再試行' })
+    await expect(retry).toBeVisible()
+    failing = false
+    await retry.click()
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeFocused()
+  })
 }
 
 test('ブックマーク一覧は、ボタンが授業名に重ならず、授業ごとの状態の取得もしない', async ({ page }) => {

@@ -417,6 +417,28 @@ test.describe('ログイン状態の確認', () => {
     await expect(page.getByText('投稿が済んでいる可能性があります')).toBeVisible({ timeout: 15_000 })
   })
 
+  test('投稿できた後に有効期限が切れたら、投稿した内容を入力欄に戻さない', async ({ page }) => {
+    await openForm(page)
+    let ended = false
+    await page.route('**/api/auth/session**', route => route.fulfill({ json: ended ? {} : { ...session, expiresIn: 3 } }))
+    await page.route('**/api/v1/lectures/*/reviews', route => route.request().method() === 'POST'
+      ? route.fulfill({ status: 201, json: { success: true, review: fixtures.firstReview } })
+      : route.fallback())
+    // 授業のページの応答を返さず、投稿画面が残っている状態にする
+    await page.route(url => url.pathname === `/lectures/${fixtures.lectureId}`, () => {})
+    await page.goto(`/lectures/${fixtures.lectureId}/review`)
+    await expect(userName(page)).toBeVisible()
+    await page.evaluate(() => {
+      Object.defineProperty(window, 'grecaptcha', { configurable: true, value: { execute: async () => 'test-token' } })
+    })
+    await page.locator('#content').fill(draft)
+    await page.getByRole('button', { name: 'レビューを投稿' }).click()
+    await expect(page.getByRole('button', { name: '投稿しました' })).toBeVisible()
+    ended = true
+    await expect(userName(page)).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.locator('#content')).toHaveValue('')
+  })
+
   test.describe('マイページの個人情報', () => {
     const email = (page: Page) => page.getByText(fixtures.mypageResponse.user.email).first()
 
@@ -632,6 +654,7 @@ test('投稿する授業の検索に失敗したら0件と表示せず、同じ�
   await page.getByRole('button', { name: '再試行' }).click()
   await expect(page.getByRole('heading', { name: '復旧した授業' })).toBeVisible()
   await expect(page.getByText('授業を検索できませんでした')).toHaveCount(0)
+  await expect(page.getByText('「英語」の検索結果: 1件')).toBeFocused()
 })
 
 test('以前の投稿に付いている「前期」「後期」でも、詳細検索で絞り込める', async ({ page }) => {

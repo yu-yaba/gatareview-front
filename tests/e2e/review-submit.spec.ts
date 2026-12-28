@@ -43,16 +43,20 @@ test('reCAPTCHA を読み込めないと理由を表示し、つながった後�
   expect(tokens).toEqual(['test-token'])
 })
 
-test('reCAPTCHA の本体だけ読み込めなかったときも、押し直すと読み込み直して投稿できる', async ({ page }) => {
-  let loads = 0
+test('reCAPTCHA の本体だけ読み込めなかったときも、押し直すと、途中の状態を消してから読み込み直して投稿できる', async ({ page }) => {
+  const urls: string[] = []
   await page.clock.install()
-  await page.route('https://www.google.com/recaptcha/**', route => route.fulfill({
-    contentType: 'text/javascript',
-    // 最初の読み込みは、本体（gstatic.com）が届かず ready が呼ばれないままの状態
-    body: ++loads === 1
-      ? 'window.grecaptcha = { ready() {} }'
-      : "window.grecaptcha = { ready: run => run(), execute: async () => 'test-token' }",
-  }))
+  await page.route('https://www.google.com/recaptcha/**', route => {
+    urls.push(route.request().url())
+    return route.fulfill({
+      contentType: 'text/javascript',
+      // 最初の読み込みは、本体（gstatic.com）が届かず ready が呼ばれないままの状態
+      body: urls.length === 1
+        ? 'window.___grecaptcha_cfg = {}; window.grecaptcha = { ready() {} }'
+        : `window.leftover = '___grecaptcha_cfg' in window
+           window.grecaptcha = { ready: run => run(), execute: async () => 'test-token' }`,
+    })
+  })
   await page.route('**/api/v1/lectures/*/reviews', route => route.request().method() === 'POST'
     ? route.fulfill({ status: 201, json: { success: true, review: fixtures.firstReview } })
     : route.fallback())
@@ -65,6 +69,10 @@ test('reCAPTCHA の本体だけ読み込めなかったときも、押し直す�
 
   await submit(page).click()
   await expect(page).toHaveURL(new RegExp(`/lectures/${fixtures.lectureId}$`))
+  // 同じ URL だと、Chrome は応答のない前回の通信が終わるのを待つ
+  expect(new Set(urls).size).toBe(2)
+  // 残っていると、reCAPTCHA のバッジが二重に出る
+  expect(await page.evaluate(() => (window as unknown as { leftover: boolean }).leftover)).toBe(false)
 })
 
 test('投稿できてから授業のページへ移るまでの間は、もう一度投稿できない', async ({ page }) => {

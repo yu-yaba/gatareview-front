@@ -6,7 +6,6 @@ import LectureDetailClient from './LectureDetailClient';
 import LectureSummary from './LectureSummary';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
 import { authOptions } from '@/app/_helpers/authOptions';
-import { averageRating } from '@/app/_helpers/averageRating';
 import { getLectureForPage, getLectureReviewsForPage } from '@/app/_helpers/serverLectureApi';
 import { getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
 
@@ -82,10 +81,9 @@ async function LectureWithReviews({ id, lecture, backendToken, viewerUserId }: {
       initialViewerKey={reviewViewerKey}
       lecture={lecture}
       lectureId={lecture.id}
-      initialReviews={reviews}
-      initialAccess={access}
-      initialAvgRating={averageRating(reviews)}
-      initialReviewsError={reviewsError}
+      receivedReviews={reviews}
+      access={access}
+      reviewsError={reviewsError}
     />
   );
 }

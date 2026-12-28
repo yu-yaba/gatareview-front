@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef, memo, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import { isEmptyObject, validateReview, handleAjaxError } from '../../../_helpers/helpers';
 import { getReviewYearOptions } from '../../../_helpers/reviewYears';
 import { success } from '@/app/_helpers/notifications';
@@ -30,6 +31,9 @@ const ReviewPage = () => {
   const [isLoadingLecture, setIsLoadingLecture] = useState(!draft);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<ReactNode>(null);
+  const { status } = useSession();
+  // 未ログインの画面で書いた後に、ログイン中と分かったか
+  const [foundSignedIn, setFoundSignedIn] = useState(false);
   const [ratingValue, setRatingValue] = useState(draft?.review.rating ?? 3);
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const router = useRouter();
@@ -102,6 +106,14 @@ const ReviewPage = () => {
       : null;
   }, [lecture, review, isLoading, isPosted]);
   useEffect(() => registerReviewForm(() => openForm.current), []);
+
+  // 利用者が変わると画面ごと作り直されるので、開いたまま未ログインからログイン中に変わるのは、
+  // ログイン状態を確認できずに未ログインの画面を出していたときだけ（ClientProviders）
+  const wasSignedOut = useRef(false);
+  useEffect(() => {
+    if (status === 'unauthenticated') wasSignedOut.current = true;
+    if (status === 'authenticated' && wasSignedOut.current && editedAt.current) setFoundSignedIn(true);
+  }, [status]);
 
   // 講義詳細取得
   useEffect(() => {
@@ -435,6 +447,12 @@ const ReviewPage = () => {
               <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
                 ログインの有効期限が切れました。このまま投稿すると、ログインなしの投稿になります。ログインして投稿する場合は、先にコメントをコピーしてから、ログインし直してください。
                 {draft.submitting && '送信の途中だったため、投稿が済んでいる可能性があります。もう一度投稿する前に、授業詳細で確認してください。'}
+              </p>
+            )}
+
+            {foundSignedIn && (
+              <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                入力の途中で、ログイン中と確認できました。このまま投稿すると、ログイン中のアカウントの投稿になります。
               </p>
             )}
 

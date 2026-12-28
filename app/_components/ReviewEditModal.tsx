@@ -11,6 +11,8 @@ import { getReviewYearOptions } from '@/app/_helpers/reviewYears'
 import { handleBackendUnauthorized } from '@/app/_helpers/sessionExpiry'
 import { apiErrorMessage } from '@/app/_helpers/helpers'
 import { countCharacters, reviewContentError, REVIEW_CONTENT_MAX_LENGTH } from '@/app/_helpers/reviewContent'
+import { toPublicReview } from '@/app/_helpers/publicReview'
+import { recordReviewChange } from '@/app/_hooks/useReviewChanges'
 
 interface ReviewEditModalProps {
   isOpen: boolean
@@ -27,7 +29,8 @@ interface ReviewEditModalProps {
     period_year: string
     period_term: string
   }
-  onSave: (updatedReview: any) => void
+  // 授業のページの表示は useReviewChanges で変わるので、渡すのはマイページだけ
+  onSave?: (updatedReview: any) => void
   onDelete?: (reviewId: number) => void
 }
 
@@ -126,7 +129,12 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
       const responseData = await res.json();
       
       if (res.ok) {
-        onSave(responseData.review)
+        recordReviewChange({
+          reviewId: review.id,
+          backendToken: session.backendToken,
+          fields: toPublicReview(responseData.review, true),
+        })
+        onSave?.(responseData.review)
         onClose()
         success('レビューが更新されました')
       } else {
@@ -174,6 +182,7 @@ export default function ReviewEditModal({ isOpen, onClose, review, onSave, onDel
       
       // 404 は、応答が届かなかった前回の操作や、別の端末で、もう削除されている
       if (res.ok || res.status === 404) {
+        recordReviewChange({ reviewId: review.id, backendToken: session.backendToken, fields: null })
         if (onDelete) {
           onDelete(review.id)
         }

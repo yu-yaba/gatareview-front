@@ -3,7 +3,7 @@ import StarRating from '@/app/_components/StarRating'
 import LectureSummary from './LectureSummary';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import type { LectureReviewsResponse, ReviewAccessState, ReviewSchema } from '@/app/_types/ReviewSchema';
+import type { ReviewAccessState, ReviewSchema } from '@/app/_types/ReviewSchema';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
 import { FaStar, FaCalendar, FaGraduationCap, FaClipboardList, FaComments, FaHeart, FaBookOpen, FaChartLine, FaEdit } from 'react-icons/fa';
 import ThanksButton from '../../_components/ThanksButton';
@@ -14,10 +14,10 @@ import ReviewPromptModal from '../../_components/ReviewPromptModal';
 import { useSession } from 'next-auth/react';
 import { useAuth } from '../../_hooks/useAuth';
 import { useFocusAfterLoad } from '../../_hooks/useFocusAfterLoad';
+import { useReviewChanges } from '../../_hooks/useReviewChanges';
 import AffiliateSlot from '../../_components/AffiliateSlot';
 import { ANONYMOUS_REVIEW_VIEWER, getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
 import { averageRating } from '@/app/_helpers/averageRating';
-import { toPublicReview } from '@/app/_helpers/publicReview';
 import { formatReviewText } from '@/app/_helpers/reviewContent';
 import { formatReviewPeriod } from '@/app/_helpers/reviewYears';
 
@@ -25,40 +25,19 @@ interface LectureDetailClientProps {
   initialViewerKey: string;
   lecture: LectureSchema;
   lectureId: number;
-  initialReviews: ReviewSchema[];
-  initialAccess: ReviewAccessState;
-  initialAvgRating: string;
-  initialReviewsError: string | null;
+  receivedReviews: ReviewSchema[];
+  access: ReviewAccessState;
+  reviewsError: string | null;
 }
-
-type ReviewsState = LectureReviewsResponse & { avgRating: string };
-
-// 「ありがとう」と編集を反映した、最後の表示内容。別の画面から「戻る」で開くと、Next.js は前に受け取った
-// initialReviews をそのまま渡すので、同じものが来たら操作前の表示に戻さず、最後の表示内容から始める。
-// サーバーから取り直す方法だと、通信が切れたときにページごと「オフラインです」に変わる
-const lastShown = new WeakMap<ReviewSchema[], ReviewsState>();
 
 const LectureDetailClient = ({
   initialViewerKey,
   lecture,
   lectureId,
-  initialReviews,
-  initialAccess,
-  initialAvgRating,
-  initialReviewsError,
+  receivedReviews,
+  access,
+  reviewsError,
 }: LectureDetailClientProps) => {
-  const [reviews, setReviews] = useState<ReviewsState>(() => lastShown.get(initialReviews) ?? {
-    reviews: initialReviews,
-    avgRating: initialAvgRating,
-    access: initialAccess,
-  });
-  useEffect(() => { lastShown.set(initialReviews, reviews); }, [initialReviews, reviews]);
-  const [reviewsError, setReviewsError] = useState(initialReviewsError);
-  // 「再試行」で取得できたら、その結果を表示する
-  if (reviewsError && !initialReviewsError) {
-    setReviewsError(null);
-    setReviews({ reviews: initialReviews, avgRating: initialAvgRating, access: initialAccess });
-  }
   const [editingReview, setEditingReview] = useState<ReviewSchema | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isReviewPromptModalOpen, setIsReviewPromptModalOpen] = useState(false);
@@ -69,6 +48,7 @@ const LectureDetailClient = ({
   const { user, isAuthenticated } = useAuth();
   const router = useRouter();
   const backendToken = session?.backendToken || null;
+  const reviews = useReviewChanges(receivedReviews, backendToken);
   const [verifiedViewer, setVerifiedViewer] = useState<{ backendToken: string | null; key: string } | null>(null);
 
   useEffect(() => {
@@ -96,7 +76,7 @@ const LectureDetailClient = ({
     if (currentViewerKey && currentViewerKey !== initialViewerKey) router.refresh();
   }, [currentViewerKey, initialViewerKey, router]);
 
-  const canViewReviews = reviews.access.access_granted;
+  const canViewReviews = access.access_granted;
 
   const retry = () => {
     if (isRetrying) return;
@@ -104,32 +84,10 @@ const LectureDetailClient = ({
     startRetry(() => router.refresh());
   };
 
-  const handleThanksChange = (reviewId: number, thanked: boolean, thanksCount: number) => {
-    setReviews(current => ({
-      ...current,
-      reviews: current.reviews.map(review =>
-        review.id === reviewId ? { ...review, thanked, thanks_count: thanksCount } : review),
-    }));
-  };
-
   // レビュー編集機能
   const handleEditReview = (review: ReviewSchema) => {
     setEditingReview(review);
     setIsEditModalOpen(true);
-  };
-
-  // 編集後のレビュー更新（更新 API の応答からも投稿者情報は持ち込まず、本人判定は維持する）
-  const handleReviewUpdated = (updatedReview: ReviewSchema) => {
-    setReviews((currentReviews) => {
-      const updatedReviews = currentReviews.reviews.map((review: ReviewSchema) =>
-        review.id === updatedReview.id
-          ? { ...review, ...toPublicReview(updatedReview, review.is_own === true) }
-          : review
-      );
-      return { ...currentReviews, reviews: updatedReviews, avgRating: averageRating(updatedReviews) };
-    });
-    setIsEditModalOpen(false);
-    setEditingReview(null);
   };
 
   if (!viewerMatches) {
@@ -144,8 +102,8 @@ const LectureDetailClient = ({
           <LectureSummary
             lecture={lecture}
             lectureId={lectureId}
-            avgRating={reviews.avgRating}
-            reviewCount={reviews.reviews.length}
+            avgRating={averageRating(reviews)}
+            reviewCount={reviews.length}
             reviewsError={reviewsError}
           />
 
@@ -167,7 +125,7 @@ const LectureDetailClient = ({
 
             {/* レビューカード */}
             {!reviewsError && <div ref={reviewList} tabIndex={-1} role="region" aria-label="レビュー" className="space-y-6 outline-hidden">
-              {reviews.reviews && reviews.reviews.map((review: ReviewSchema, index: number) => (
+              {reviews.map((review: ReviewSchema, index: number) => (
                 <div
                   key={review.id}
                   className="bg-white/95 backdrop-blur-md rounded-3xl p-6 shadow-lg border border-gray-100/50 hover:shadow-xl transform hover:scale-[1.02] transition-all duration-300"
@@ -293,10 +251,9 @@ const LectureDetailClient = ({
                       {/* ありがとうボタン */}
                       <ThanksButton
                         reviewId={review.id}
-                        initialThanked={review.thanked}
-                        initialThanksCount={review.thanks_count}
+                        thanked={review.thanked}
+                        thanksCount={review.thanks_count}
                         isOwnReview={review.is_own}
-                        onThanksChange={(thanked, count) => handleThanksChange(review.id, thanked, count)}
                       />
 
                       {/* 報告ボタン（全ユーザーに表示） */}
@@ -321,7 +278,7 @@ const LectureDetailClient = ({
             </div>}
 
             {/* レビューがない場合の表示 */}
-            {!reviewsError && reviews.reviews.length === 0 && (
+            {!reviewsError && reviews.length === 0 && (
               <div className="text-center py-16">
                 <div className="mb-4">
                   <FaComments className="mx-auto text-5xl text-gray-300" />
@@ -346,7 +303,6 @@ const LectureDetailClient = ({
             setIsEditModalOpen(false);
             setEditingReview(null);
           }}
-          onSave={handleReviewUpdated}
         />
       )}
 

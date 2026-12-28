@@ -81,11 +81,20 @@ async function startReviewWithoutSession(page: Page) {
 }
 const accountLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /マイページ/ })
 
-test('ログイン状態を確認できない間に書いたレビューは、後で確認できても消えない', async ({ page }) => {
+test('ログイン状態を確認できない間に書いたレビューは、後で確認できても消えず、誰の投稿になるかを伝える', async ({ page }) => {
   await startReviewWithoutSession(page)
+  const notice = page.getByText('このまま投稿すると、ログイン中のアカウントの投稿になります')
+  await expect(notice).toHaveCount(0)
   await page.clock.fastForward(10_000)
   await expect(accountLink(page)).toBeVisible()
   await expect(page.locator('#content')).toHaveValue(fixtures.secondReview.content)
+  await expect(notice).toBeVisible()
+})
+
+test('ログイン状態を確認できない間に通信が戻ったら、次の確認を待たずに確認し直す', async ({ page }) => {
+  await startReviewWithoutSession(page)
+  await page.evaluate(() => { window.dispatchEvent(new Event('online')) })
+  await expect(accountLink(page)).toBeVisible({ timeout: 3_000 }) // 次の確認は約10秒後
 })
 
 test('ログイン状態を確認できない間の投稿は、断った後に確認し直し、もう一度押すと投稿できる', async ({ page }) => {

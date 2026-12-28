@@ -70,14 +70,19 @@ test('ページを移ると結果の先頭へフォーカスが移り、読み�
   release()
   await expect(page.getByText('「英語ABC」の検索結果: 60件')).toBeVisible()
   await expect(input).toBeFocused()
+})
 
-  // いまのページの番号を押しても、読み込みは始まらない
+test('いまのページの番号を押しても、検索し直さない', async ({ page }) => {
+  let searches = 0
+  page.on('request', request => { if (request.url().includes('/api/v1/lectures?')) searches += 1 })
+  await page.clock.install()
+  await page.goto('/reviews/new?search=英語')
+  await expect(page.getByText('「英語」の検索結果: 60件')).toBeVisible()
+  const before = searches
+  await page.clock.fastForward(10 * 60_000) // 検索結果を使い回す5分を過ぎた状態にする
   await page.getByRole('button', { name: '1', exact: true }).click()
-  await input.click()
-  await input.press('End')
-  await input.pressSequentially('DE', { delay: 50 })
-  await expect(page.getByText('「英語ABCDE」の検索結果: 60件')).toBeVisible()
-  await expect(input).toBeFocused()
+  await page.waitForTimeout(300)
+  expect(searches).toBe(before)
 })
 
 test('検索欄を空にすると案内に戻り、履歴は増やさない', async ({ page }) => {
