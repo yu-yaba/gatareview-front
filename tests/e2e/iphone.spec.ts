@@ -85,3 +85,25 @@ test('ログイン中は、マイページから自分のレビューを編集�
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('スマホから編集できることを確認するための、三十文字以上の本文です。')).toBeVisible()
 })
+
+test('「ありがとう」を押し、再読み込みしてから取り消しても、どちらの結果も表示する', async ({ page }) => {
+  // 操作の番号は Cookie に残る（useReviewChanges）。再読み込みの後の操作も、その続きの番号になる
+  const mockReview = (thanked: boolean, thanks_count: number) => mockLectureReviews(page, buildLectureReviewsResponse({
+    restrictionEnabled: false, accessGranted: true, reviews: [{ ...fixtures.secondReview, is_own: false, thanked, thanks_count }],
+  }))
+  await mockSession(page, loggedIn)
+  await mockLectureDetail(page, fixtures.lectureResponse)
+  await mockReview(false, 1)
+  await page.route('**/api/v1/reviews/*/thanks', route =>
+    route.fulfill({ json: { thanks_count: route.request().method() === 'POST' ? 2 : 1 } }))
+  await page.goto(`/lectures/${fixtures.lectureId}`)
+  await dismissInstallPromptIfVisible(page)
+  await expectFitsWidth(page)
+  const thanks = page.getByRole('button', { name: /ありがとう/ })
+  await thanks.click()
+  await expect(thanks).toHaveAccessibleName(/2\s*ありがとう済み/)
+  await mockReview(true, 2)
+  await page.reload()
+  await thanks.click()
+  await expect(thanks).toHaveAccessibleName(/1\s*ありがとう$/)
+})

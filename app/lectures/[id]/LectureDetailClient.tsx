@@ -1,7 +1,7 @@
 'use client'
 import StarRating from '@/app/_components/StarRating'
 import LectureSummary from './LectureSummary';
-import { useCallback, useEffect, useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ReviewAccessState, ReviewSchema } from '@/app/_types/ReviewSchema';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
@@ -14,7 +14,7 @@ import ReviewPromptModal from '../../_components/ReviewPromptModal';
 import { useSession } from 'next-auth/react';
 import { useAuth } from '../../_hooks/useAuth';
 import { useFocusAfterLoad } from '../../_hooks/useFocusAfterLoad';
-import { markRequestStart, useReviewChanges } from '../../_hooks/useReviewChanges';
+import { useReviewChanges } from '../../_hooks/useReviewChanges';
 import AffiliateSlot from '../../_components/AffiliateSlot';
 import { ANONYMOUS_REVIEW_VIEWER, getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
 import { averageRating } from '@/app/_helpers/averageRating';
@@ -26,6 +26,7 @@ interface LectureDetailClientProps {
   lecture: LectureSchema;
   lectureId: number;
   receivedReviews: ReviewSchema[];
+  lastIncludedChange: number;
   access: ReviewAccessState;
   reviewsError: string | null;
 }
@@ -35,6 +36,7 @@ const LectureDetailClient = ({
   lecture,
   lectureId,
   receivedReviews,
+  lastIncludedChange,
   access,
   reviewsError,
 }: LectureDetailClientProps) => {
@@ -48,7 +50,7 @@ const LectureDetailClient = ({
   const { user, isAuthenticated } = useAuth();
   const router = useRouter();
   const backendToken = session?.backendToken || null;
-  const reviews = useReviewChanges(receivedReviews, backendToken);
+  const reviews = useReviewChanges(receivedReviews, lastIncludedChange, backendToken);
   const [verifiedViewer, setVerifiedViewer] = useState<{ backendToken: string | null; key: string } | null>(null);
 
   useEffect(() => {
@@ -72,21 +74,16 @@ const LectureDetailClient = ({
     status === 'loading' && initialViewerKey === ANONYMOUS_REVIEW_VIEWER
   );
 
-  const refresh = useCallback(() => {
-    markRequestStart();
-    router.refresh();
-  }, [router]);
-
   useEffect(() => {
-    if (currentViewerKey && currentViewerKey !== initialViewerKey) refresh();
-  }, [currentViewerKey, initialViewerKey, refresh]);
+    if (currentViewerKey && currentViewerKey !== initialViewerKey) router.refresh();
+  }, [currentViewerKey, initialViewerKey, router]);
 
   const canViewReviews = access.access_granted;
 
   const retry = () => {
     if (isRetrying) return;
     requestFocus('focus');
-    startRetry(refresh);
+    startRetry(() => router.refresh());
   };
 
   // レビュー編集機能

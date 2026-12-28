@@ -37,6 +37,8 @@ type LectureReview = {
   grading_type?: string;
   content_difficulty?: string;
   content_quality?: string;
+  is_own?: boolean;
+  thanked?: boolean;
 };
 
 type ReviewAccessResponse = {

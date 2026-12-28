@@ -1,11 +1,13 @@
 import { Suspense } from 'react';
 import { getServerSession } from 'next-auth';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import LectureDetailClient from './LectureDetailClient';
 import LectureSummary from './LectureSummary';
 import type { LectureSchema } from '@/app/_types/LectureSchema';
 import { authOptions } from '@/app/_helpers/authOptions';
+import { LAST_REVIEW_CHANGE_COOKIE } from '@/app/_helpers/lastReviewChange';
 import { getLectureForPage, getLectureReviewsForPage } from '@/app/_helpers/serverLectureApi';
 import { getReviewViewerKey } from '@/app/_helpers/reviewViewerKey';
 
@@ -62,9 +64,10 @@ async function LectureWithReviews({ id, lecture, backendToken, viewerUserId }: {
   viewerUserId?: string | number | null;
 }) {
   // Keep private reviews uncached; only this boundary waits for them.
-  const [reviewViewerKey, reviewsResponse] = await Promise.all([
+  const [reviewViewerKey, reviewsResponse, cookieStore] = await Promise.all([
     getReviewViewerKey(backendToken),
     getLectureReviewsForPage(id, backendToken, viewerUserId),
+    cookies(),
   ]);
   const reviews = reviewsResponse?.reviews ?? [];
   const access = reviewsResponse?.access ?? {
@@ -82,6 +85,7 @@ async function LectureWithReviews({ id, lecture, backendToken, viewerUserId }: {
       lecture={lecture}
       lectureId={lecture.id}
       receivedReviews={reviews}
+      lastIncludedChange={Number(cookieStore.get(LAST_REVIEW_CHANGE_COOKIE)?.value) || 0}
       access={access}
       reviewsError={reviewsError}
     />

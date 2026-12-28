@@ -22,8 +22,8 @@ export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwn
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginModal, setShowLoginModal] = useState(false)
 
-  const fetchThanksStatus = useCallback(async () => {
-    const record = startReviewChange(reviewId, session?.backendToken, 'read')
+  // 失敗した操作の結果を調べるときは、その操作の record を渡す
+  const fetchThanksStatus = useCallback(async (record = startReviewChange(reviewId, session?.backendToken, 0)) => {
     try {
       const headers: { [key: string]: string } = {};
       if (session?.backendToken) {
@@ -81,7 +81,7 @@ export default function ThanksButton({ reviewId, thanked, thanksCount = 0, isOwn
         const errorData = await res.json()
         alert(apiErrorMessage(errorData, 'エラーが発生しました'))
         // 「送信済み」などの失敗は表示が古いときに起きるので、正しい状態を取り直す
-        if (res.status !== 429) void fetchThanksStatus()
+        if (res.status !== 429) void fetchThanksStatus(record)
       }
     } catch (error) {
       console.error('ありがとうの送信に失敗:', error)

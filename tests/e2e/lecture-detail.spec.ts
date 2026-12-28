@@ -31,6 +31,23 @@ async function openLecture(page: Page, reviews: object[]) {
 
 // next dev（StrictMode）では、編集モーダルを閉じた後も react-modal が画面全体に aria-hidden を残すため、
 // 役割（role）ではなく要素で探す
+async function reopen(page: Page) {
+  await page.locator('header a[href="/"]').click()
+  await page.locator(`main a[href="${path}"]`).first().click()
+}
+
+async function mockOwnReviews(page: Page, reviews: object[]) {
+  const user_reviews = reviews.map(review => ({ ...fixtures.mypageResponse.user_reviews[0], ...review }))
+  await page.route('**/api/v1/mypage', route => route.fulfill({ json: { ...fixtures.mypageResponse, user_reviews } }))
+}
+
+async function editOnMypage(page: Page, content: string) {
+  await expect(page.locator('h1', { hasText: 'マイページ' })).toBeVisible()
+  await page.locator('main button', { hasText: '編集' }).first().click()
+  await page.getByLabel('レビュー内容').fill(content)
+  await page.getByRole('button', { name: '更新', exact: true }).click()
+}
+
 async function leaveAndComeBack(page: Page) {
   await page.locator('header a[href="/"]').click()
   await expect(page).toHaveURL(url => url.pathname === '/')
@@ -60,8 +77,7 @@ test('「ありがとう」の状態は一覧から分かるので1件ずつ問�
 
   // リンクから開き直したときは、その間に他の人が送った分も含む、サーバーの最新の内容を表示する
   await mockReviews(page, [own, { ...other, thanked: true, thanks_count: 5 }])
-  await page.locator('header a[href="/"]').click()
-  await page.locator(`main a[href="${path}"]`).first().click()
+  await reopen(page)
   await expect(thanks).toHaveAccessibleName(/5\s*ありがとう済み/)
   expect(asked).toEqual(['POST'])
 })
@@ -194,10 +210,9 @@ for (const [traverses, detail] of [[false, ''], [true, '（途中で「戻る」
       await route.fulfill({ json: { thanked: true, thanks_count: 2 } })
     })
     await page.getByRole('button', { name: /ありがとう/ }).click()
-    await page.locator('header a[href="/"]').click()
     // 開き直した画面は、「ありがとう」が保存される前の内容を、「ありがとう」の応答より後に受け取る
     await mockReviews(page, [other], { delayMs: 3000 })
-    await page.locator(`main a[href="${path}"]`).first().click()
+    await reopen(page)
     await expect(page.getByText('レビューを読み込んでいます…')).toBeVisible()
     if (traverses) await page.goBack()
     const responded = page.waitForResponse(`**/api/v1/reviews/${other.id}/thanks`)
@@ -243,35 +258,109 @@ for (const [status, detail] of [[200, ''], [500, '（保存の後に500が返り
     await expect.poll(() => returned).toBe(held.length)
     await page.waitForTimeout(300) // 古い状態で上書きする場合に、その結果が画面に出るのを待つ
     await expect(thanks).toHaveAccessibleName(/2\s*ありがとう済み/)
+
+    // リンクから開き直したときは、取得し直した最新の状態を表示する
+    current = { thanked: true, thanks_count: 7 }
+    await reopen(page)
+    await expect(thanks).toHaveAccessibleName(/7\s*ありがとう済み/)
   })
 }
 
-test('マイページで編集・削除したレビューは、「戻る」で開いた授業のページにも反映する', async ({ page }) => {
-  const [edited, deleted] = [ownReview, otherReview].map(review => ({ ...review, is_own: true, thanked: false }))
-  const content = 'マイページで編集した後の本文です。授業のページへ戻ったときにも、この内容を表示します。'
-  await openLecture(page, [edited, deleted])
-  const onMypage = [edited, deleted].map(review => ({ ...fixtures.mypageResponse.user_reviews[0], ...review }))
-  await page.route('**/api/v1/mypage', route => route.fulfill({ json: { ...fixtures.mypageResponse, user_reviews: onMypage } }))
-  await page.route(/\/api\/v1\/reviews\/\d+$/, route => route.fulfill({
-    json: route.request().method() === 'DELETE' ? { success: true } : { success: true, review: { ...edited, content } },
-  }))
-  page.on('dialog', dialog => dialog.accept())
+test('「ありがとう」の応答より先に、押す前の状態が届いても、応答が届いたら押した結果を表示する', async ({ page }) => {
+  const other = { ...otherReview, is_own: false, thanks_count: 1 }
+  await openLecture(page, [other])
+  let respond = () => {}
+  await page.route(`**/api/v1/reviews/${other.id}/thanks`, async route => {
+    const isPost = route.request().method() === 'POST'
+    if (isPost) await new Promise<void>(resolve => { respond = resolve })
+    await route.fulfill({ json: isPost ? { thanked: true, thanks_count: 4 } : { thanked: false, thanks_count: 3 } })
+  })
+  const thanks = page.getByRole('button', { name: /ありがとう/ })
+  await thanks.click()
+  await reopen(page) // 開き直した画面が、状態を取得する
+  await expect(thanks).toHaveAccessibleName(/3\s*ありがとう$/)
+  respond()
+  await expect(thanks).toHaveAccessibleName(/4\s*ありがとう済み/)
+})
+
+test('取り消しに失敗して取り直した状態を、先に押した「ありがとう」の遅れた応答で上書きしない', async ({ page }) => {
+  const other = { ...otherReview, is_own: false, thanked: false, thanks_count: 1 }
+  await openLecture(page, [other])
+  let respond = () => {}
+  await page.route(`**/api/v1/reviews/${other.id}/thanks`, async route => {
+    const method = route.request().method()
+    if (method === 'POST') await new Promise<void>(resolve => { respond = resolve })
+    // 取り消しは、保存した後に500を返す
+    if (method === 'DELETE') return route.fulfill({ status: 500, json: {} })
+    await route.fulfill({ json: method === 'POST' ? { thanked: true, thanks_count: 2 } : { thanked: false, thanks_count: 1 } })
+  })
+  const thanks = page.getByRole('button', { name: /ありがとう/ })
+  await thanks.click()
+  await mockReviews(page, [{ ...other, thanked: true, thanks_count: 2 }])
+  await reopen(page)
+  await expect(thanks).toHaveAccessibleName(/2\s*ありがとう済み/)
+  await thanks.click()
+  await expect(thanks).toHaveAccessibleName(/1\s*ありがとう$/)
+  const responded = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/thanks'))
+  respond()
+  await responded
+  await page.waitForTimeout(300) // 古い応答で上書きする場合に、その結果が画面に出るのを待つ
+  await expect(thanks).toHaveAccessibleName(/1\s*ありがとう$/)
+})
+
+for (const [leavesWhileLoading, detail] of [[false, ''], [true, '（読み込みが終わる前に離れたとき）']] as const) {
+  test(`マイページで編集・削除したレビューは、「戻る」で開いた授業のページにも反映する${detail}`, async ({ page }) => {
+    const [edited, deleted] = [ownReview, otherReview].map(review => ({ ...review, is_own: true, thanked: false }))
+    const content = 'マイページで編集した後の本文です。授業のページへ戻ったときにも、この内容を表示します。'
+    await openLecture(page, [edited, deleted])
+    await mockOwnReviews(page, [edited, deleted])
+    await page.route(/\/api\/v1\/reviews\/\d+$/, route => route.fulfill({
+      json: route.request().method() === 'DELETE' ? { success: true } : { success: true, review: { ...edited, content } },
+    }))
+    page.on('dialog', dialog => dialog.accept())
+    if (leavesWhileLoading) {
+      // 操作する前の内容が、マイページへ移った後に届く
+      await mockReviews(page, [edited, deleted], { delayMs: 3000 })
+      await reopen(page)
+      await expect(page.getByText('レビューを読み込んでいます…')).toBeVisible()
+    }
+    await page.locator('header a[href="/mypage"]').click()
+    await editOnMypage(page, content)
+    await expect(page.getByLabel('レビュー内容')).toHaveCount(0)
+    await page.locator('main button', { hasText: '編集' }).last().click()
+    await page.getByRole('button', { name: '削除', exact: true }).click()
+    await expect(page.getByText('レビューが削除されました')).toBeVisible()
+    await mockReviews(page, [{ ...edited, content }])
+
+    if (leavesWhileLoading) {
+      await page.locator('header a[href="/"]').click()
+      await expect(page).toHaveURL(url => url.pathname === '/')
+      await page.goBack()
+      await expect(page.locator('h1', { hasText: 'マイページ' })).toBeVisible()
+    }
+    await page.goBack()
+    await expect(page.locator('h1', { hasText: fixtures.lectureResponse.title })).toBeVisible()
+    await expect(page.getByText(content)).toBeVisible()
+    await expect(page.getByText(deleted.content)).toHaveCount(0)
+    await expect(page.getByText('(1件のレビュー)')).toBeVisible()
+  })
+}
+
+test('「戻る」でサーバーから取り直した最新の内容に、この画面で前に行った編集を重ねない', async ({ page }) => {
+  const own = { ...ownReview, is_own: true, thanked: false }
+  const [here, elsewhere] = ['この画面で', 'その後に別の端末で'].map(where => `${where}編集した本文です。サーバーから取り直したときは、最新の内容を表示します。`)
+  await openLecture(page, [own])
+  await mockOwnReviews(page, [own])
+  await page.route(`**/api/v1/reviews/${own.id}`, route =>
+    route.fulfill({ json: { success: true, review: { ...own, content: here } } }))
   await page.locator('header a[href="/mypage"]').click()
   await expect(page.locator('h1', { hasText: 'マイページ' })).toBeVisible()
-  const edit = page.locator('main button', { hasText: '編集' })
-  await edit.first().click()
-  await page.getByLabel('レビュー内容').fill(content)
-  await page.getByRole('button', { name: '更新', exact: true }).click()
-  await expect(page.getByLabel('レビュー内容')).toHaveCount(0)
-  await edit.last().click()
-  await page.getByRole('button', { name: '削除', exact: true }).click()
-  await expect(page.getByText('レビューが削除されました')).toBeVisible()
-
+  await page.reload() // 前に受け取った内容がブラウザからなくなり、「戻る」でも取り直す
+  await editOnMypage(page, here)
+  await expect(page.getByText('レビューが更新されました')).toBeVisible()
+  await mockReviews(page, [{ ...own, content: elsewhere }])
   await page.goBack()
-  await expect(page.locator('h1', { hasText: fixtures.lectureResponse.title })).toBeVisible()
-  await expect(page.getByText(content)).toBeVisible()
-  await expect(page.getByText(deleted.content)).toHaveCount(0)
-  await expect(page.getByText('(1件のレビュー)')).toBeVisible()
+  await expect(page.getByText(elsewhere)).toBeVisible()
 })
 
 test('ぼかして見せる架空の文章を、本物のレビューとして読み上げない', async ({ page }) => {
